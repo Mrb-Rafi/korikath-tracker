@@ -22,7 +22,9 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
+import exports  # noqa: E402
 import report  # noqa: E402
+import top_viewed  # noqa: E402
 import tracker  # noqa: E402
 import user_files  # noqa: E402
 
@@ -116,6 +118,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_report()
         if path == "/api/user-files":
             return self.send_user_files()
+        if path == "/api/top-viewed":
+            return self.send_top_viewed()
         if path in STATIC:
             name, ctype = STATIC[path]
             f = BASE / name
@@ -173,6 +177,45 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(500, {"error": str(e)})
         self.send(200, json.dumps(r, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
+    def send_top_viewed(self):
+        """The most requested files (or uploaders, devices, ...) for a period and filters (top_viewed.py)."""
+        query = {k: v[0] for k, v in urllib.parse.parse_qs(self.path.partition("?")[2]).items()}
+        try:
+            r = top_viewed.query(query)
+        except KeyError as e:
+            return self.send(404, {"error": str(e.args[0])})
+        except ValueError as e:
+            return self.send(400, {"error": str(e)})
+        except Exception as e:
+            return self.send(500, {"error": str(e)})
+        self.send(200, json.dumps(r, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+    def send_pdf(self, pdf):
+        body = pdf.read_bytes()
+        ascii_name = pdf.name.encode("ascii", "replace").decode().replace("?", "_")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/pdf")
+        self.send_header("Content-Disposition",
+                         f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{urllib.parse.quote(pdf.name)}")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_export(self):
+        """A PDF of a search or query result the dashboard shows (exports.py). Body: JSON {title, filters,
+        columns, rows, notes}."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n <= 0 or n > 64 * 1024 * 1024:
+                return self.send(400, {"error": "No data, or too much to put in a PDF."})
+            spec = json.loads(self.rfile.read(n).decode("utf-8"))
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+                pdf = exports.make_pdf(spec, tmp)
+                return self.send_pdf(pdf)
+        except Exception as e:
+            return self.send(500, {"error": str(e)})
+
     def do_POST(self):
         global last_request
         last_request = time.monotonic()
@@ -181,6 +224,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("X-Reoa") != "1":
             return self.send(403, {"error": "forbidden"})
         path = self.path.split("?", 1)[0]
+        if path == "/api/export.pdf":
+            return self.send_export()
         if path in ("/api/crawl/quick", "/api/crawl/full", "/api/crawl/usage"):
             mode = path.rsplit("/", 1)[1]
             if start_crawl(mode):

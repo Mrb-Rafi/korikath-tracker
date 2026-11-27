@@ -14,7 +14,8 @@ Requires Python 3.9+ and nothing else (standard library only).
 Use the **Reoa** shortcut on the Desktop or in the Start menu (to pin it to the taskbar, right-click it in
 the Start menu → *Pin to taskbar*). It opens the dashboard in your browser. Opening it doesn't start a crawl.
 
-**Issued reports: IDs, status, checks and verification.** Every PDF Reoa makes is *issued*:
+**Issued reports: IDs, status, checks and verification.** Every PDF report Reoa makes is *issued* (the PDF copies of
+search results are data extracts, not reports; see **Downloading search results** below):
 
 - **ID and status.** It gets a report ID (e.g. `KRK-P-20261105-0815Z-352ffc6d`) and a status:
   - **FINAL** when every check passed
@@ -129,6 +130,20 @@ rules instead of boxes. It has five pages, reached from the tab bar at the top: 
       at a time, never more than 180 a minute (Wikimedia allows identified tools 200). Data is in `views.json.gz`.
     - While the job runs, this section shows live progress (from `views_status.js`), and a "Refresh" prompt
       appears when newer figures are ready.
+  - **Top viewed files** (`#/reach/top-viewed`): one place to list the most viewed (most requested) files for any
+    query, and download the result.
+    - **Period:** all time, a year, a month, or a range of months. Views are counted by the month and, like every
+      total above, stop at the common cutoff; a period reaching past it is cut there and the result says so.
+    - **Filters**, in any combination: uploader (each file's original uploader, usually but not always the
+      photographer), device (camera or phone model), device brand, device type (camera, phone, drone, ...),
+      category (with or without its subcategories), kind of media, assessment (quality, featured, valued) and upload
+      date.
+    - **Rank** files, or the uploaders, devices, device brands, device types, categories, months or years whose
+      files were requested most; by all file requests or only those not flagged as automated. Show the top 10 to
+      1,000, or all.
+    - The address holds the query (e.g. `#/reach/top-viewed?period=year&year=2025&uploader=Name`), so it can be
+      bookmarked or shared. It needs the dashboard opened with the shortcut, and reads only saved data
+      (`top_viewed.py`).
 - **Uploaders** (`#/uploaders`): the accounts that uploaded the files now in Korikath (each file's original
   uploader, who may not be its author or photographer).
   - Totals: uploaders, new and active in the last 30 days, the top 10's share of files, the median per uploader.
@@ -142,7 +157,8 @@ rules instead of boxes. It has five pages, reached from the tab bar at the top: 
   - **Files by uploader in a category** (`#/uploaders/files?c=Category&u=Name`):
     - Choose a category and type a user name to list the files that person uploaded there, with the total.
       **Include subcategories** is on by default.
-    - The list is sortable and has previews; **Download list (CSV)** saves it.
+    - The list is sortable and has previews; **Download CSV** and **Download PDF** save it, and the list of everyone
+      who uploaded to the category.
     - Leave the name empty to see everyone who uploaded to the category.
     - It needs the dashboard opened with the shortcut.
 
@@ -173,6 +189,17 @@ rules instead of boxes. It has five pages, reached from the tab bar at the top: 
 
     A crawl runs in the background with no window, so you can close the page and it keeps going. When it's done,
     the page refreshes itself.
+
+**Downloading search results.** Every list you can search, filter or query has **Download CSV** and **Download
+PDF**: top viewed files, files by uploader in a category and everyone who uploaded to it, all uploaders (with the name
+filter), devices (with the model filter), categories (the tree's List tab, with its filter), removed files and on-wiki
+usage changes (by date range). Both hold the rows as the dashboard shows them, in the same order; the CSV opens in
+Excel with Bengali text shown correctly, and its file name holds the query and the time (UTC). The PDF is a *data
+extract*, made by the local server (`exports.py`, so it needs the shortcut, and Edge or Chrome): its header gives the
+query, the number of rows, when it was made, the crawl it rests on and the SHA-256 of its rows, and each page says
+"not an issued report": it has no report ID, runs no checks and is not recorded in the register. A PDF holds at most
+the first 5,000 rows (it says so); the CSV always has them all. Names of uploaders who asked not to be named are
+withheld in PDFs, as in the reports.
 
 How the buttons work: a page opened straight from disk can't start programs, so the shortcut starts a small local
 server (`server.py`, no window) and opens the dashboard through it at <http://127.0.0.1:8777/>. Only this PC can
@@ -373,6 +400,8 @@ python report.py --user "Name"    PDF report of one contributor (--out FOLDER to
 python user_files.py "Category" "Name"   list the files Name uploaded to Category and below it, with the total
 python user_files.py "Category" "Name" --direct   only files directly in Category
 python user_files.py "Category"          everyone who uploaded to Category, with their counts
+python top_viewed.py --year 2025 --limit 50          top viewed files of a year (--month, --from/--to, --uploader,
+                              --device, --brand, --kind, --category, --media, --assessed, --group, --human, --csv FILE)
 ```
 
 ## Settings (`config.json`)
@@ -408,6 +437,8 @@ Copy `config.example.json` to `config.json` and fill in your own details. `confi
 - `archive.py`: the data archive (see **Archive**); `archive\` holds it. Never edit by hand
 - `RELIABILITY_PLAN.md`: what is planned so that every published number can be relied on and checked
 - `user_files.py`: one uploader's files in one category (the "Files by uploader" page and command line)
+- `top_viewed.py`: the most viewed files for a period and filters (the "Top viewed files" section and command line)
+- `exports.py`: PDF data extracts of the dashboard's search and query results
 - `report.py`: PDF reports (project and per contributor), from the dashboard's data and the saved data files
 - `install.py`: creates the shortcut, its icon (`reoa.ico`, Reoa's mark; `logo.svg` is the logo) and the scheduled tasks
 - `dashboard_template.html`: dashboard page; data is embedded into `dashboard.html` at build time

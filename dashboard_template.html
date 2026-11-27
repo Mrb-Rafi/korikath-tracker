@@ -258,6 +258,7 @@
   .dl-panel input[type=date] { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
     border-radius: 8px; padding: 4px 8px; }
   .dl-panel label { display: inline-flex; align-items: center; gap: 6px; }
+  .export { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .uf-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
   .uf-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
   .uf-form label.chk { flex-direction: row; align-items: center; gap: 6px; padding-bottom: 7px; color: var(--text); }
@@ -431,7 +432,7 @@
     <div id="dendro" class="dendro"></div>
     </div>
     <div role="tabpanel" id="panel-list" aria-labelledby="tab-list" hidden>
-    <div class="row"><input type="search" id="treeSearch" placeholder="Filter categories…" style="flex:1;min-width:200px"></div>
+    <div class="row"><input type="search" id="treeSearch" placeholder="Filter categories…" style="flex:1;min-width:200px"><span data-export="categories"></span></div>
     <div class="tree" id="tree"></div>
     </div>
     </section>
@@ -455,7 +456,7 @@
           <div><h3>By brand</h3><div class="scroll"><table id="devBrands"></table></div></div>
         </div>
         <h3>By model <span class="count" id="devModelCount"></span></h3>
-        <div class="row"><input type="search" id="devFilter" placeholder="Filter models…" style="flex:1;min-width:200px"></div>
+        <div class="row"><input type="search" id="devFilter" placeholder="Filter models…" style="flex:1;min-width:200px"><span data-export="devices"></span></div>
         <div class="scroll"><table id="devModels"></table></div>
       </section>
       <section id="gapSection">
@@ -486,7 +487,7 @@
     <h2 class="page-title">Reach</h2>
     <p class="sub page-intro">Where the project's files are used on other Wikimedia wikis, and how often they are
       requested from Wikimedia's servers.</p>
-    <nav class="jump" aria-label="On this page"><a href="#/reach/usage">On-wiki usage</a><a href="#/reach/file-requests">File requests</a></nav>
+    <nav class="jump" aria-label="On this page"><a href="#/reach/usage">On-wiki usage</a><a href="#/reach/file-requests">File requests</a><a href="#/reach/top-viewed">Top viewed files</a></nav>
     <div class="page-head">
       <h2 class="part-title" id="sec-usage">On-wiki usage</h2>
       <div class="seg" role="radiogroup" aria-label="Which pages to count" id="usageSeg">
@@ -566,7 +567,10 @@
         <p class="sub" style="margin:10px 0 0" id="viewsDayNote"></p>
       </section>
       <section>
-        <h2>Most requested files</h2>
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0">Most requested files</h2>
+          <a class="btn" href="#/reach/top-viewed">Top viewed by month, year, uploader, device… →</a>
+        </div>
         <div class="grid" id="viewsFiles"></div>
       </section>
       <div class="two-col">
@@ -580,6 +584,75 @@
         </section>
       </div>
     </div>
+    <h2 class="part-title" id="sec-top-viewed">Top viewed files</h2>
+    <p class="sub" id="tvMeta" style="margin:-6px 0 14px"></p>
+    <section>
+      <form id="tvForm" class="uf-form">
+        <label>Rank
+          <select id="tvGroup">
+            <option value="file">Files</option><option value="uploader">Uploaders</option><option value="device">Devices</option>
+            <option value="brand">Device brands</option><option value="kind">Device types</option><option value="category">Categories</option>
+            <option value="month">Months</option><option value="year">Years</option>
+          </select>
+        </label>
+        <label>Period
+          <select id="tvPeriod">
+            <option value="all">All time</option><option value="year">A year</option><option value="month">A month</option><option value="range">From … to …</option>
+          </select>
+        </label>
+        <label data-tv-period="year">Year <select id="tvYear"></select></label>
+        <label data-tv-period="month">Month <input type="month" id="tvMonth" placeholder="YYYY-MM"></label>
+        <label data-tv-period="range">From <input type="month" id="tvFrom" placeholder="YYYY-MM"></label>
+        <label data-tv-period="range">To <input type="month" id="tvTo" placeholder="YYYY-MM"></label>
+        <label>Count
+          <select id="tvCount"><option value="all">All file requests</option><option value="human">Not flagged as automated</option></select>
+        </label>
+        <label>Show
+          <select id="tvLimit">
+            <option>10</option><option selected>25</option><option>50</option><option>100</option><option>250</option>
+            <option>500</option><option>1000</option><option value="all">All</option>
+          </select>
+        </label>
+        <label class="grow">Uploader (photographer)
+          <input type="search" id="tvUploader" list="ufNames" placeholder="Any uploader" autocomplete="off">
+        </label>
+        <label class="grow">Device (camera or phone model)
+          <input type="search" id="tvDevice" list="tvDevices" placeholder="Any device" autocomplete="off">
+        </label>
+        <datalist id="tvDevices"></datalist>
+        <label>Device brand
+          <input type="search" id="tvBrand" list="tvBrands" placeholder="Any brand" autocomplete="off">
+        </label>
+        <datalist id="tvBrands"></datalist>
+        <label>Device type
+          <select id="tvKind">
+            <option value="">Any</option><option value="camera">Camera</option><option value="phone">Phone</option><option value="drone">Drone</option>
+            <option value="action camera">Action camera</option><option value="scanner">Scanner</option><option value="other">Other</option>
+          </select>
+        </label>
+        <label class="grow">Category
+          <input type="search" id="tvCat" list="ufCats" placeholder="Anywhere in Project Korikath" autocomplete="off">
+        </label>
+        <label class="chk"><input type="checkbox" id="tvSub" checked> Include subcategories</label>
+        <label>Kind of media
+          <select id="tvMedia">
+            <option value="">Any</option><option value="image">Images</option><option value="video">Videos</option>
+            <option value="audio">Audio</option><option value="document">Documents</option><option value="other">Other</option>
+          </select>
+        </label>
+        <label>Assessment
+          <select id="tvAssessed">
+            <option value="">Any file</option><option value="any">Quality, featured or valued</option><option value="qi">Quality images</option>
+            <option value="fp">Featured pictures</option><option value="vi">Valued images</option><option value="fm">Featured media</option>
+          </select>
+        </label>
+        <label>Uploaded from <input type="date" id="tvUpFrom"></label>
+        <label>Uploaded to <input type="date" id="tvUpTo"></label>
+        <button type="submit" class="btn primary">Show</button>
+        <button type="button" class="btn" id="tvClear">Clear</button>
+      </form>
+    </section>
+    <div id="tvResult" aria-live="polite"></div>
   </div>
 
   <!-- Uploaders: who uploaded the files now in the project -->
@@ -616,7 +689,7 @@
     </section>
     <section>
       <h2>All uploaders <span class="count" id="contribCount"></span></h2>
-      <div class="row"><input type="search" id="contribFilter" placeholder="Filter by name…" style="flex:1;min-width:200px"></div>
+      <div class="row"><input type="search" id="contribFilter" placeholder="Filter by name…" style="flex:1;min-width:200px"><span data-export="uploaders"></span></div>
       <div class="scroll"><table id="contribTable"></table></div>
     </section>
     <h2 class="part-title" id="sec-files">Files by uploader in a category</h2>
@@ -780,7 +853,7 @@ function render() {
     return;
   }
   const snap = DATA.snapshot, hist = DATA.history || [], reports = DATA.reports || [];
-  $("subtitle").innerHTML = `${link(snap.root)} · last crawl ${when(snap.taken_at)}`;
+  $("subtitle").innerHTML = `${link(snap.root, "Project Korikath")} · last crawl ${when(snap.taken_at)}`;
   renderHome(snap, reports[reports.length - 1]);
   renderGrowth(DATA.growth, snap);
   renderUsage(DATA.usage);
@@ -997,6 +1070,7 @@ function sortTable(id, cols, data, first = 15, defaultCol = 1) {
     const c = typeof x === "string" ? x.localeCompare(y) : x - y;
     return c * st.dir || ia - ib;
   }).map(p => p[0]);
+  TABLES[id] = {cols, rows: sorted};
   const head = cols.map((c, i) => {
     const on = i === st.col;
     return `<th class="${c.cls || ""}" aria-sort="${on ? (st.dir > 0 ? "ascending" : "descending") : "none"}">` +
@@ -1013,6 +1087,76 @@ function sortTable(id, cols, data, first = 15, defaultCol = 1) {
   });
 }
 
+
+// ---- Downloads of search and query results. Every list you can search, filter or query has a "Download CSV"
+// and a "Download PDF" button (an element with data-export="key"; EXPORTS[key]() gives what to download: {title,
+// file, filters: [[label, value]], columns, rows, notes}). The CSV is made here; the PDF by the local server
+// (exports.py), so it needs the dashboard opened with the shortcut. Both hold the rows as shown, in their order.
+const TABLES = {};  // table id -> {cols, rows}, as sortTable last drew it
+const EXPORTS = {};
+const htmlText = (() => { const d = document.createElement("div"); return (h) => { d.innerHTML = h; return d.textContent.replace(/\s+/g, " ").trim(); }; })();
+// Columns and rows of a sortable table, in the order shown. A column can give its own value (csv: d => ...);
+// a number column gives its number, any other the cell's text.
+function tableExport(id) {
+  const t = TABLES[id];
+  if (!t) return {columns: [], rows: []};
+  const cols = t.cols.filter(c => !c.noExport);
+  return {columns: cols.map(c => htmlText(c.label)), rows: t.rows.map(d => cols.map(c => {
+    if (c.csv) return c.csv(d);
+    const k = c.key(d);
+    if ((c.cls || "").includes("num") && typeof k === "number") return Number.isFinite(k) ? k : "";
+    return htmlText(c.cell(d));
+  }))};
+}
+const fileStamp = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {timeZone: "UTC", year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false}).formatToParts(new Date()).map(x => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}_${p.hour}${p.minute}Z`;
+};
+const fileSafe = (s) => String(s).replace(/[\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 90);
+const exportButtons = (key) => `<span class="export" data-export="${key}"><button type="button" class="btn" data-fmt="csv">Download CSV</button>` +
+  `<button type="button" class="btn" data-fmt="pdf">Download PDF</button><span class="sub export-msg" aria-live="polite"></span></span>`;
+function fillExportSlots(root = document) {
+  root.querySelectorAll("span[data-export]:empty").forEach(el => { el.outerHTML = exportButtons(el.dataset.export); });
+}
+async function downloadPdf(spec, btn, msg) {
+  if (!SERVED) { msg.textContent = "Open the dashboard with the Reoa shortcut to download PDFs."; return; }
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Making the PDF…";
+  msg.textContent = "";
+  try {
+    const r = await fetch("/api/export.pdf", {method: "POST", headers: {"X-Reoa": "1", "Content-Type": "application/json"},
+      body: JSON.stringify(spec)});
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "server answered " + r.status);
+    const m = (r.headers.get("Content-Disposition") || "").match(/filename\*=UTF-8''([^;]+)/);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = m ? decodeURIComponent(m[1]) : `korikath_${fileSafe(spec.file || spec.title)}_${fileStamp()}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  } catch (err) {
+    msg.textContent = err instanceof TypeError ? "Couldn't reach Reoa. Close this tab and open the Reoa shortcut again."
+      : "Couldn't make the PDF: " + err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-export] [data-fmt]");
+  if (!b) return;
+  const wrap = b.closest("[data-export]"), msg = wrap.querySelector(".export-msg");
+  const make = EXPORTS[wrap.dataset.export];
+  const spec = make && make();
+  msg.textContent = "";
+  if (!spec || !spec.rows.length) { msg.textContent = "Nothing to download: the list is empty."; return; }
+  if (b.dataset.fmt === "csv") downloadCsv(`korikath_${fileSafe(spec.file || spec.title)}_${fileStamp()}.csv`, [spec.columns, ...spec.rows.map(r => r.map(v => v ?? ""))]);
+  else downloadPdf(spec, b, msg);
+});
+fillExportSlots();
 
 // ---- Chart of monthly values: bars (per month) or a step line (running total), with a hover readout.
 // Bar from one period's start to the next, minus a small gap: months differ in length, so each bar gets its own width.
@@ -1375,6 +1519,11 @@ function renderContributors(C, snap) {
     sortTable("contribTable", leaderCols, rows, 25);
   };
   $("contribFilter").oninput = drawTable;
+  EXPORTS.uploaders = () => {
+    const q = $("contribFilter").value.trim();
+    return {title: "Korikath uploaders", file: "uploaders" + (q ? "_matching_" + q : ""),
+      filters: [["Search", q ? `name contains "${q}"` : "everyone"]], ...tableExport("contribTable")};
+  };
   $("contribTable").onclick = (e) => {
     const b = e.target.closest("[data-person]");
     if (b) location.hash = "#/uploaders?u=" + encodeURIComponent(b.dataset.person);
@@ -1622,6 +1771,12 @@ function renderPlaces(P) {
     sortTable("devModels", modelCols, rows, 25, 3);
   };
   $("devFilter").oninput = drawModels;
+  EXPORTS.devices = () => {
+    const q = $("devFilter").value.trim();
+    return {title: "Devices used for Korikath photos", file: "devices" + (q ? "_matching_" + q : ""),
+      filters: [["Search", q ? `model contains "${q}"` : "every model"]], ...tableExport("devModels"),
+      notes: ["From each file's own metadata (EXIF make and model). Share: of the files whose device is known."]};
+  };
   drawModels();
   renderGap(P.gap);
   renderSize(P.size);
@@ -1746,6 +1901,16 @@ async function startMap() {
 // ---- Category tree tabs: each view is drawn the first time its tab is opened.
 function setupTabs(snap) {
   const views = {map: renderSunburst, diagram: renderDendro, list: renderTree};
+  // The List tab's filter can be downloaded even before the list is drawn.
+  EXPORTS.categories = () => {
+    const q = $("treeSearch").value.trim(), ql = q.toLowerCase();
+    const list = Object.values(snap.categories).filter(c => !ql || c.title.toLowerCase().includes(ql))
+      .sort((a, b) => b.total - a.total || a.title.localeCompare(b.title));
+    return {title: "Korikath categories", file: "categories" + (q ? "_matching_" + q : ""),
+      filters: [["Search", q ? `title contains "${q}"` : "every category in the tree"]],
+      columns: ["Category", "Files directly in it", "Files in it and below", "Depth", "Parent categories"],
+      rows: list.map(c => [c.title, c.direct, c.total, c.depth, c.parents.map(p => snap.categories[p] ? short(snap.categories[p].title) : "").filter(Boolean).join("; ")])};
+  };
   const drawn = {};
   const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
   $("treeCount").textContent = `${fmt(Object.keys(snap.categories).length)} categories`;
@@ -2207,9 +2372,13 @@ const csvCell = (v) => { const s = String(v ?? ""); return /[",\r\n]/.test(s) ? 
 // found), a title and a file name; the same panel serves removed files and on-wiki usage changes.
 const RANGE_DOWNLOADS = {
   removed: {title: "Download removed files", file: "korikath_removed_files", noun: ["file", "files"],
-            data: () => DATA.removed_files, page: "#/activity/changes"},
+            data: () => DATA.removed_files, page: "#/activity/changes", pdfTitle: "Files removed from Project Korikath",
+            // The PDF has room for fewer columns than the CSV: these, in this order.
+            pdf: ["found_in_crawl", "status", "file", "was_in_categories", "now_in_categories", "deleted_by", "deletion_reason",
+                  "title_now", "changed_by", "changed_at_utc", "how"]},
   usage: {title: "Download usage changes", file: "korikath_usage_changes", noun: ["change", "changes"],
-          data: () => DATA.usage && DATA.usage.log, page: "#/activity/usage-changes"},
+          data: () => DATA.usage && DATA.usage.log, page: "#/activity/usage-changes", pdfTitle: "On-wiki usage changes",
+          pdf: ["checked_at", "change", "file", "wiki", "namespace", "page", "uploader", "changed_by", "changed_at_utc", "how"]},
 };
 function rangePanel(key) {
   const D = RANGE_DOWNLOADS[key], R = D.data() || {rows: [], found: []};
@@ -2224,7 +2393,9 @@ function rangePanel(key) {
       <button type="button" data-days="7">Last 7 days</button><button type="button" data-days="30">Last 30 days</button><button type="button" data-days="all">All time</button>
     </div>
     <button type="button" class="btn primary" id="${key}Download">Download CSV</button>
+    <button type="button" class="btn" id="${key}Pdf">Download PDF</button>
     <span class="sub" id="${key}Count" aria-live="polite"></span>
+    <span class="sub" id="${key}PdfMsg" aria-live="polite"></span>
   </div>`;
 }
 function wireRangeDownload(key) {
@@ -2239,7 +2410,16 @@ function wireRangeDownload(key) {
     const n = ok ? inRange().length : 0;
     $(key + "Count").textContent = !ok ? "Choose a start date on or before the end date."
       : `${fmt(n)} ${n === 1 ? D.noun[0] : D.noun[1]} found in this range · ${fmt(R.rows.length)} in all`;
-    $(key + "Download").disabled = !ok;
+    $(key + "Download").disabled = $(key + "Pdf").disabled = !ok;
+  };
+  $(key + "Pdf").onclick = () => {
+    const rows = inRange(), msg = $(key + "PdfMsg");
+    if (!rows.length) { msg.textContent = "Nothing found in this range."; return; }
+    const idx = D.pdf.map(c => R.columns.indexOf(c)).filter(i => i >= 0);
+    downloadPdf({title: D.pdfTitle, file: `${D.file}_${from.value}_to_${to.value}`,
+      filters: [["Found", `${from.value} to ${to.value} (UTC days)`], ["In all", `${fmt(R.rows.length)} ${D.noun[1]} recorded`]],
+      columns: idx.map(i => R.columns[i]), rows: rows.map(r => idx.map(i => r[i])),
+      notes: ["The CSV has every column, with links to each file, diff and log."]}, $(key + "Pdf"), msg);
   };
   from.oninput = to.oninput = update;
   $(key + "Panel").querySelectorAll("[data-days]").forEach(b => b.onclick = () => {
@@ -2986,7 +3166,8 @@ async function showUserFiles(q, force) {
   if (key !== ufLast) return;  // a newer lookup was started meanwhile
   const pct = (a, b) => b ? (100 * a / b).toFixed(a / b < 0.01 ? 2 : 1) + "%" : "—";
   const where = r.subcategories ? `in it and its ${fmt(r.subcategory_count)} ${r.subcategory_count === 1 ? "subcategory" : "subcategories"}` : "directly in it";
-  const uploaders = `<section><h2>Everyone who uploaded to this category <span class="count">${fmt(r.uploaders.length)}</span></h2>
+  const uploaders = `<section><div class="row" style="justify-content:space-between"><h2 style="margin:0">Everyone who uploaded to this category <span class="count">${fmt(r.uploaders.length)}</span></h2>
+    ${exportButtons("ufUploaders")}</div>
     <p class="sub" style="margin:-4px 0 8px">Click a name to list that person's files here.</p>
     <div class="scroll"><table id="ufUploaders"></table></div></section>`;
   if (!r.user) {
@@ -3001,7 +3182,7 @@ async function showUserFiles(q, force) {
       ${r.known_user ? "" : `<div class="notice">No files by <b>${esc(r.user)}</b> anywhere in Korikath. Check the spelling of the user name.</div>`}
       ${n ? `<section><div class="row" style="justify-content:space-between">
           <h2 style="margin:0">Files by ${esc(r.user)} in ${esc(short(r.category))} <span class="count">${fmt(n)}</span></h2>
-          <button type="button" class="btn" id="ufCsv">Download list (CSV)</button></div>
+          ${exportButtons("ufFiles")}</div>
         <div class="scroll"><table id="ufFiles"></table></div></section>
         <section><h2>Previews</h2>${gridWithMore(r.files, ([t, up]) => `<div class="card"><a href="${pageUrl(t)}" target="_blank" rel="noopener">${thumb(t)}</a>
           <div class="body"><div class="name">${link(t, short(t))}</div><div class="sub">Uploaded ${esc(dayOnly(up))}</div></div></div>`, 24)}</section>`
@@ -3015,30 +3196,167 @@ async function showUserFiles(q, force) {
         {label: "File", text: true, key: f => short(f[1]).toLowerCase(), cell: f => link(f[1], short(f[1]))},
         {label: "Uploaded", key: f => f[2] ? Date.parse(f[2]) : 0, cell: f => esc(f[2] ? whenShort(f[2]) : "—")},
       ], r.files.map((f, i) => [i + 1, ...f]), 50, 0);
-      $("ufCsv").onclick = () => downloadCsv(
-        `korikath_${(r.user + " in " + short(r.category)).replace(/[\\/:*?"<>|\s]+/g, "_")}.csv`,
-        [["number", "file", "file_url", "uploaded_utc", "uploader", "category"],
-         ...r.files.map(([t, up], i) => [i + 1, t, pageUrl(t), up || "", r.user, r.category])]);
+      EXPORTS.ufFiles = () => ({title: `Files by ${r.user} in ${short(r.category)}`, file: `${r.user} in ${short(r.category)}`,
+        filters: [["Category", short(r.category) + (r.subcategories ? " and its subcategories" : " (only files directly in it)")],
+                  ["Uploader", r.user], ["Files", `${fmt(n)} of the category's ${fmt(r.category_files)}`]],
+        columns: ["number", "file", "file_url", "uploaded_utc", "uploader", "category"],
+        rows: r.files.map(([t, up], i) => [i + 1, t, pageUrl(t), up || "", r.user, r.category])});
     }
   }
+  EXPORTS.ufUploaders = () => ({title: `Uploaders to ${short(r.category)}`, file: `uploaders to ${short(r.category)}`,
+    filters: [["Category", short(r.category) + (r.subcategories ? " and its subcategories" : " (only files directly in it)")],
+              ["Files in the category", fmt(r.category_files)]], ...tableExport("ufUploaders")});
   delete sortState.ufUploaders;
   delete expanded.ufUploaders;
   sortTable("ufUploaders", [
     {label: "Uploader", text: true, key: u => u[0].toLowerCase(),
      cell: u => `<button type="button" class="linkbtn" data-uf-user="${esc(u[0])}">${esc(u[0])}</button>`},
     {label: "Files", cls: "num", key: u => u[1], cell: u => fmt(u[1])},
-    {label: "Share of the category", cls: "num", key: u => u[1], cell: u => pct(u[1], r.category_files)},
+    {label: "Share of the category", cls: "num", key: u => u[1], cell: u => pct(u[1], r.category_files), csv: u => pct(u[1], r.category_files)},
   ], r.uploaders, 15);
 }
 setupUserFiles();
 
+// ---- Top viewed files (#/reach/top-viewed?period=year&year=2025&uploader=...). The most requested files, or
+// uploaders, devices, categories, months ..., for a period and filters. The server works it out from the saved
+// view counts (top_viewed.py), so it needs the dashboard opened with the shortcut. The link holds the query.
+const TV_FIELDS = {group: "tvGroup", period: "tvPeriod", year: "tvYear", month: "tvMonth", from: "tvFrom", to: "tvTo",
+  count: "tvCount", limit: "tvLimit", uploader: "tvUploader", device: "tvDevice", brand: "tvBrand", kind: "tvKind",
+  category: "tvCat", media: "tvMedia", assessed: "tvAssessed", uploaded_from: "tvUpFrom", uploaded_to: "tvUpTo"};
+const TV_DEFAULTS = {group: "file", period: "all", count: "all", limit: "25"};
+let tvLast = null;
+function setupTopViewed() {
+  const V = DATA && DATA.views, P = DATA && DATA.places;
+  const cutoff = V && V.cutoff_month, first = (V && V.totals_from) || "2015-01";
+  $("tvMeta").innerHTML = `The most viewed Korikath files for any month, year or range of months, by uploader, device, category,
+    kind of media, assessment or upload date, or the uploaders, devices, categories and months whose files were viewed most.
+    Views are file requests, as in the section above: every load of the file from Wikimedia's servers, thumbnails included
+    (a request is not the same as a person looking). They are counted by the month, from ${monthShort(first)}${cutoff
+    ? ` to ${monthShort(cutoff)}, the last month every file has been counted through` : ""}. The uploader is each file's
+    original uploader, who is usually, but not always, its photographer. Every result can be downloaded as CSV or PDF.`;
+  const years = [];
+  for (let y = +(cutoff || first).slice(0, 4); y >= +first.slice(0, 4); y--) years.push(y);
+  $("tvYear").innerHTML = years.map(y => `<option>${y}</option>`).join("");
+  for (const id of ["tvMonth", "tvFrom", "tvTo"]) { $(id).min = first; if (cutoff) $(id).max = cutoff; }
+  $("tvMonth").value = $("tvTo").value = cutoff || "";
+  $("tvFrom").value = cutoff ? `${cutoff.slice(0, 4)}-01` : first;
+  const models = (P && P.models) || [];
+  $("tvDevices").innerHTML = models.map(m => `<option value="${esc(m[0])}">${fmt(m[3])} files</option>`).join("");
+  $("tvBrands").innerHTML = [...new Set(models.map(m => m[1]))].sort().map(b => `<option value="${esc(b)}">`).join("");
+  const showPeriod = () => document.querySelectorAll("[data-tv-period]").forEach(l => l.hidden = l.dataset.tvPeriod !== $("tvPeriod").value);
+  $("tvPeriod").onchange = showPeriod;
+  showPeriod();
+  $("tvForm").onsubmit = (e) => {
+    e.preventDefault();
+    const q = new URLSearchParams();
+    const period = $("tvPeriod").value;
+    for (const [k, id] of Object.entries(TV_FIELDS)) {
+      const v = $(id).value.trim();
+      if (!v || TV_DEFAULTS[k] === v) continue;
+      if (k === "year" && period !== "year" || k === "month" && period !== "month" || (k === "from" || k === "to") && period !== "range") continue;
+      q.set(k, v);
+    }
+    if ($("tvCat").value.trim() && !$("tvSub").checked) q.set("sub", "0");
+    const hash = "#/reach/top-viewed" + (q.toString() ? "?" + q : "");
+    if (location.hash === hash) showTopViewed(q, true); else location.hash = hash;
+  };
+  $("tvClear").onclick = () => {
+    for (const [k, id] of Object.entries(TV_FIELDS)) if (!["year", "month", "from", "to"].includes(k)) $(id).value = TV_DEFAULTS[k] || "";
+    $("tvSub").checked = true;
+    showPeriod();
+  };
+}
+
+async function showTopViewed(q, force) {
+  for (const [k, id] of Object.entries(TV_FIELDS)) if (q.has(k) || TV_DEFAULTS[k]) $(id).value = q.get(k) ?? TV_DEFAULTS[k];
+  for (const k of ["uploader", "device", "brand", "kind", "category", "media", "assessed", "uploaded_from", "uploaded_to"]) if (!q.has(k)) $(TV_FIELDS[k]).value = "";
+  $("tvSub").checked = q.get("sub") !== "0";
+  document.querySelectorAll("[data-tv-period]").forEach(l => l.hidden = l.dataset.tvPeriod !== $("tvPeriod").value);
+  const out = $("tvResult");
+  const key = q.toString();
+  if (key === tvLast && !force) return;
+  tvLast = key;
+  if (!SERVED) {
+    out.innerHTML = `<div class="notice">Open the dashboard with the Reoa shortcut to look up the top viewed files.</div>`;
+    return;
+  }
+  out.innerHTML = `<div class="notice">Looking up…</div>`;
+  let r;
+  try {
+    const res = await fetch("/api/top-viewed?" + key);
+    r = await res.json();
+    if (!res.ok) throw new Error(r.error || "server answered " + res.status);
+  } catch (err) {
+    if (key !== tvLast) return;
+    tvLast = null;
+    out.innerHTML = `<div class="notice">${err instanceof TypeError
+      ? "Couldn't reach Reoa. Close this tab and open the Reoa shortcut again." : esc(err.message)}</div>`;
+    return;
+  }
+  if (key !== tvLast) return;  // a newer lookup was started meanwhile
+  const byFile = r.group === "file", human = r.count === "human";
+  const what = r.title.replace(/^Top viewed /, "").replace(/ \(.*\)$/, "");
+  const filterText = r.filters.map(([k, v]) => `<b>${esc(k)}:</b> ${esc(v)}`).join(" · ");
+  const userLink = (u) => u && u !== "(unknown)" ? `<a href="#/uploaders?u=${encodeURIComponent(u)}">${esc(u)}</a>` : esc(u || "—");
+  const label = (v) => r.group === "uploader" ? userLink(v) : r.group === "category" ? link("Category:" + v, v) : esc(v);
+  const C = r.columns;
+  const cols = byFile ? [
+    {label: "#", cls: "num", key: x => x[0], cell: x => fmt(x[0])},
+    {label: "File", text: true, key: x => short(x[1]).toLowerCase(), cell: x => link(x[1], short(x[1]))},
+    {label: "Uploader", text: true, key: x => (x[2] || "").toLowerCase(), cell: x => userLink(x[2])},
+    {label: "Device", text: true, key: x => (x[3] || "").toLowerCase(), cell: x => esc(x[3] || "—")},
+    {label: "Uploaded", key: x => x[4] || "", cell: x => esc(x[4] ? dayOnly(x[4]) : "—")},
+    {label: "File requests", cls: "num", key: x => x[5], cell: x => fmt(x[5])},
+    {label: "Not flagged as automated", cls: "num", key: x => x[6], cell: x => fmt(x[6])},
+  ] : [
+    {label: "#", cls: "num", key: x => x[0], cell: x => fmt(x[0])},
+    {label: esc(C[1]), text: true, key: x => String(x[1]).toLowerCase(), cell: x => label(x[1])},
+    {label: "File requests", cls: "num", key: x => x[2], cell: x => fmt(x[2])},
+    {label: "Not flagged as automated", cls: "num", key: x => x[3], cell: x => fmt(x[3])},
+    {label: esc(C[4]), cls: "num", key: x => x[4], cell: x => fmt(x[4])},
+    ...(C[5] ? [{label: "Most requested file", text: true, key: x => short(x[5]).toLowerCase(), cell: x => link(x[5], short(x[5]))}] : []),
+  ];
+  out.innerHTML = `<div class="kpis">
+      ${kpi(byFile ? "Files with requests" : what[0].toUpperCase() + what.slice(1), fmt(r.matched), null, false,
+            byFile ? `of the ${fmt(r.files_matched)} files that match` : `${fmt(r.with_views)} files`)}
+      ${kpi("File requests", bigNum(r.totals[0]), null, false, "to the matching files, in the period")}
+      ${kpi("Not flagged as automated", bigNum(r.totals[1]), null, false, pct1(r.totals[1], r.totals[0]) + " of them")}
+    </div>
+    ${r.note ? `<div class="notice">${esc(r.note)}</div>` : ""}
+    <section><div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">${esc(r.title)} <span class="count">${r.rows.length < r.matched ? `top ${fmt(r.rows.length)} of ${fmt(r.matched)}` : fmt(r.matched)}</span></h2>
+      ${exportButtons("topViewed")}</div>
+      <p class="sub" style="margin:6px 0 10px">${filterText} · ranked by ${human ? "requests not flagged as automated" : "all file requests"}
+        · latest crawl ${esc(when(r.taken_at))}</p>
+      ${r.rows.length ? `<div class="scroll"><table id="tvTable"></table></div>` : `<div class="empty">No file matches with requests in this period.</div>`}
+    </section>
+    ${byFile && r.rows.length ? `<section><h2>Previews</h2>${gridWithMore(r.rows, x => `<div class="card"><a href="${pageUrl(x[1])}" target="_blank" rel="noopener">${thumb(x[1])}</a>
+      <div class="body"><div class="name">${fmt(x[0])}. ${link(x[1], short(x[1]))}</div>
+      <div class="sub">${fmt(x[human ? 6 : 5])} requests · ${userLink(x[2])}</div></div></div>`, 12)}</section>` : ""}`;
+  if (r.rows.length) {
+    sortState.tvTable = {col: 0, dir: 1};
+    delete expanded.tvTable;
+    sortTable("tvTable", cols, r.rows, 100, 0);
+  }
+  EXPORTS.topViewed = () => ({title: r.title, file: "top_viewed_" + r.filters.map(f => f[1]).join("_"),
+    filters: [...r.filters, ["Ranked by", human ? "requests not flagged as automated" : "all file requests"],
+              ["Shown", r.rows.length < r.matched ? `top ${fmt(r.rows.length)} of ${fmt(r.matched)}` : `all ${fmt(r.matched)}`]],
+    columns: C, rows: r.rows,
+    notes: [...(r.note ? [r.note] : []),
+      "File requests: every load of the file from Wikimedia's servers (thumbnails included), from Wikimedia's media request "
+      + "statistics, counted by the month. Not flagged as automated: those Wikimedia doesn't classify as bots or crawlers. "
+      + "Uploader: each file's original uploader. Device: from the file's own metadata."]});
+}
+setupTopViewed();
+
 // ---- Pages: #/ (overview), #/collection, #/reach, #/uploaders, #/activity. A second part jumps to a section
-// (#/activity/crawls); #/uploaders?u=Name opens one uploader; #/uploaders/files?c=...&u=... a category's files.
+// (#/activity/crawls); #/uploaders?u=Name opens one uploader; #/uploaders/files?c=...&u=... a category's files;
+// #/reach/top-viewed?... the top viewed files for a query.
 // They're views of this one page, so Back works.
 const PAGE_TITLES = {home: "Overview · Reoa", collection: "Collection · Reoa",
   reach: "Reach · Reoa", uploaders: "Uploaders · Reoa", activity: "Activity · Reoa"};
 const SECTIONS = {collection: {growth: "sec-growth", tree: "sec-tree", map: "sec-map"},
-  reach: {usage: "sec-usage", "file-requests": "sec-requests"},
+  reach: {usage: "sec-usage", "file-requests": "sec-requests", "top-viewed": "sec-top-viewed"},
   uploaders: {files: "sec-files"}, activity: {changes: "sec-changes", "usage-changes": "sec-usage-changes", crawls: "sec-crawls"}};
 function route() {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
@@ -3053,6 +3371,7 @@ function route() {
   const person = name === "uploaders" && !part ? params.get("u") : null;
   const target = part && SECTIONS[name] && $(SECTIONS[name][part]);
   if (name === "uploaders" && part === "files") showUserFiles(params);
+  if (name === "reach" && part === "top-viewed") showTopViewed(params);
   if (person) {
     showPerson(person);
     document.title = person + " · " + PAGE_TITLES[name];

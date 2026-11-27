@@ -119,7 +119,7 @@ class DashboardStructureTests(unittest.TestCase):
         text = (BASE / "dashboard_template.html").read_text(encoding="utf-8")
         pages = re.findall(r'<div id="page-([a-z]+)"', text)
         self.assertEqual(pages, ["home", "collection", "reach", "uploaders", "activity"])
-        sections = {"collection": {"growth", "tree", "map"}, "reach": {"usage", "file-requests"},
+        sections = {"collection": {"growth", "tree", "map"}, "reach": {"usage", "file-requests", "top-viewed"},
                     "uploaders": {"files"}, "activity": {"changes", "usage-changes", "crawls"}}
         for page, parts in sections.items():
             for part in parts:
@@ -131,9 +131,56 @@ class DashboardStructureTests(unittest.TestCase):
             self.assertIn(page, sections, f"link to unknown page #/{page}")
             if part:
                 self.assertIn(part, sections[page], f"link to unknown section #/{page}/{part}")
-        for sid in ("sec-growth", "sec-tree", "sec-map", "sec-usage", "sec-requests", "sec-files", "sec-changes",
+        for sid in ("sec-growth", "sec-tree", "sec-map", "sec-usage", "sec-requests", "sec-top-viewed", "sec-files", "sec-changes",
                     "sec-usage-changes", "sec-crawls"):
             self.assertTrue(f'id="{sid}"' in text, f"no element {sid}")
+
+
+class ExportTests(unittest.TestCase):
+    """Downloads of search and query results: every searchable list has CSV and PDF, and the PDF says what it is."""
+
+    def test_every_search_box_has_downloads(self):
+        text = (BASE / "dashboard_template.html").read_text(encoding="utf-8")
+        for key in ("categories", "devices", "uploaders", "ufFiles", "ufUploaders", "topViewed"):
+            self.assertIn(f"EXPORTS.{key} = ", text, f"no download for {key}")
+        for key in ("categories", "devices", "uploaders"):
+            self.assertIn(f'data-export="{key}"', text)
+        self.assertIn('id="${key}Pdf"', text)  # removed files and usage changes, by date range
+
+    def test_extract_page(self):
+        import exports
+        import report
+        spec = {"title": "Top viewed files", "filters": [["Period", "2025"]],
+                "columns": ["Rank", "File", "Uploader", "File requests", "File URL"],
+                "rows": [[1, "File:A b.jpg", "Someone", 1234, "https://commons.wikimedia.org/wiki/File:A_b.jpg"]]}
+        with mock.patch.object(report, "opted_out", return_value={"Someone"}):
+            page, fp, shown, total = exports.render(spec, datetime(2026, 11, 27, tzinfo=timezone.utc))
+        self.assertIn("not an issued report", page)
+        self.assertIn("Period", page)
+        self.assertIn("1,234", page)
+        self.assertNotIn(">Someone<", page)  # withheld at the uploader's request
+        self.assertNotIn("FILE URL", page.upper().split("<TBODY>")[0].split("<THEAD>")[-1])  # the title is the link
+        self.assertEqual((shown, total, len(fp)), (1, 1, 64))
+        many = dict(spec, rows=spec["rows"] * (exports.MAX_ROWS + 3))
+        _p, _f, shown, total = exports.render(many)
+        self.assertEqual((shown, total), (exports.MAX_ROWS, exports.MAX_ROWS + 3))
+
+
+class TopViewedTests(unittest.TestCase):
+    def test_periods(self):
+        import top_viewed
+        P = top_viewed.period_of
+        self.assertEqual(P({}, "2026-09")[:3], ("2015-01", "2026-09", "All time"))
+        self.assertEqual(P({"period": "year", "year": "2025"}, "2026-09")[:3], ("2025-01", "2025-12", "2025"))
+        self.assertEqual(P({"period": "month", "month": "2026-03"}, "2026-09")[:3], ("2026-03", "2026-03", "Mar 2026"))
+        first, last, _label, note = P({"period": "year", "year": "2026"}, "2026-09")  # partial months are left out
+        self.assertEqual((first, last), ("2026-01", "2026-09"))
+        self.assertIn("Sep 2026", note)
+        for bad in ({"period": "month", "month": "2026-10"}, {"period": "range", "from": "2026-05", "to": "2026-01"},
+                    {"period": "year", "year": ""}):
+            with self.assertRaises(ValueError):
+                P(bad, "2026-09")
+        self.assertEqual(top_viewed.months_between("2025-11", "2026-02"), ["2025-11", "2025-12", "2026-01", "2026-02"])
 
 
 class CreditTests(unittest.TestCase):

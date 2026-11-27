@@ -771,7 +771,7 @@ def project_report(D, generated, manifest=None):
                             "From each file's location on Commons and the camera metadata (EXIF) of the current version."))
 
     title = "Project Korikath statistics report"
-    return title, page(title, "Wikimedia Commons · Project Korikath", meta, "".join(body), manifest)
+    return title, page(title, "Project Korikath", meta, "".join(body), manifest)
 
 
 # ----------------------------------------------------------- contributor report

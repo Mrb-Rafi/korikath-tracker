@@ -3,6 +3,25 @@
 Every version of Reoa's code (tool version) and of what it counts (method version). Each entry says which
 figures a change affects. Versions are recorded in every data file's metadata, every run record and every report.
 
+## Tool 2.6.0 · Method M2 · 2026-11-27
+
+- **Top viewed files** (Reach → Top viewed files, `#/reach/top-viewed`): the most viewed (most requested) files for
+  all time, a year, a month or a range of months, filtered by uploader, device, device brand or type, category,
+  kind of media, assessment and upload date, or the uploaders, devices, brands, types, categories, months or years
+  ranked by their files' requests. Periods stop at the common views cutoff, as every views total does. The address
+  holds the query. Also `python top_viewed.py` (`top_viewed.py`).
+- **Every search and query result downloads as CSV and PDF:** top viewed files, files by uploader in a category and
+  everyone who uploaded to it, all uploaders, devices, categories, removed files and on-wiki usage changes. The PDF
+  is a data extract (`exports.py`): it states its query, rows, time, crawl and the SHA-256 of its rows, and that it
+  is not an issued report (no report ID, no checks, not in the register). At most 5,000 rows per PDF; the CSV has
+  them all.
+- The "Files by uploader in a category" CSV is unchanged apart from its file name, which now also holds the time.
+- **Top subheadings name only Project Korikath:** the project PDF report's heading no longer says "Wikimedia
+  Commons · Project Korikath", and the dashboard's subtitle shows "Project Korikath" (still linking to its category)
+  instead of "Category:Project Korikath". The data-source notes in the reports' appendices still name Commons.
+
+No figure changed.
+
 ## Tool 2.5.0 · Method M2 · 2026-11-18
 
 **The tool is now called Reoa**, a Bangla word for a short yearly summary drawn from the ledger: income and
