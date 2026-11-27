@@ -3,6 +3,14 @@
 Every version of Reoa's code (tool version) and of what it counts (method version). Each entry says which
 figures a change affects. Versions are recorded in every data file's metadata, every run record and every report.
 
+## Tool 2.6.1 · Method M2 · 2026-11-27
+
+- **Jump links and tabs work on every click:** clicking a link to the section already in the address (e.g. Reach →
+  File requests again after scrolling away) did nothing, since the address didn't change. It now goes back to that
+  section, on every page.
+
+No figure changed.
+
 ## Tool 2.6.0 · Method M2 · 2026-11-27
 
 - **Top viewed files** (Reach → Top viewed files, `#/reach/top-viewed`): the most viewed (most requested) files for
