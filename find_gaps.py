@@ -11,6 +11,8 @@ most-viewed first, the places that need a new photograph:
     python find_gaps.py gaps/requests/shantinagar_puran_dhaka.json --pdf       also save the volunteer's PDF
     python find_gaps.py gaps/output/shantinagar_puran_dhaka/result.json --from-result --pdf
                                                                                PDF of an earlier search, no new requests
+    python find_gaps.py --track          follow up every earlier suggestion: which places now have a Korikath
+                                         photo, and the views since (gaps_track.py)
 
 Results go to gaps/output/<request name>/, as from the dashboard. Read-only: it never edits a wiki.
 """
@@ -30,7 +32,9 @@ from gaps_client import Client  # noqa: E402
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("request", help="request file (JSON)")
+    ap.add_argument("request", nargs="?", help="request file (JSON)")
+    ap.add_argument("--track", action="store_true",
+                    help="follow up every earlier suggestion instead of searching (gaps_track.py)")
     ap.add_argument("--out", help="output folder (default: gaps/output/<request name>)")
     ap.add_argument("--refresh", action="store_true", help="fetch everything again, ignoring the cache")
     ap.add_argument("--pdf", action="store_true", help="also save the worklist as a PDF for the volunteer")
@@ -40,6 +44,20 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    if args.track:
+        import gaps_track
+        rec = gaps_track.check(Client(gaps_jobs.CACHE, ttl_days=0.25, refresh=args.refresh), trigger="command line")
+        t = rec["totals"]
+        print()
+        print(f"Suggested places: {t['suggested']:,}. With a Korikath photo now: {t['korikath']:,} "
+              f"({t['article_usages']:,} article uses, {t['wikidata_images']:,} Wikidata images, {t['new_photos']:,} "
+              f"photos uploaded after the suggestion). Filled by others: {t['others']:,}. Still open: {t['open']:,}.")
+        print(f"Views of those pages since the photos appeared: approximately {gaps_output.approx(t['views_since'])}; "
+              f"approximately {gaps_output.approx(t['views_day_now'])} a day from now on.")
+        print(f"Saved to {gaps_track.TRACKING}")
+        return 0
+    if not args.request:
+        ap.error("give a request file, or --track")
 
     data = json.loads(Path(args.request).read_text(encoding="utf-8"))
     request = data["request"] if args.from_result else data
@@ -55,6 +73,9 @@ def main(argv=None):
             print(f"\n{e}\n\nAdd the position to the area in {args.request} and run again.", file=sys.stderr)
             return 2
     out = gaps_output.write(result, out_dir)
+    if not args.from_result:
+        import gaps_track
+        gaps_track.record_suggestions(result, stem)  # kept for good, so the follow-up knows when it was suggested
     if args.pdf:
         import gaps_pdf
         print(f"PDF: {gaps_pdf.write_pdf(result, out / gaps_jobs.pdf_name(result, stem))}")

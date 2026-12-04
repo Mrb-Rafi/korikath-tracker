@@ -1923,6 +1923,22 @@ def run(config, force_full=False, usage=False, usage_only=False):
         raise
     finally:
         lock.close()
+    if usage or usage_only:
+        follow_up_gaps()
+
+
+def follow_up_gaps():
+    """After a crawl with a usage check (the daily and weekly ones), follow up the gap finder's suggestions
+    (gaps_track.py), so "What it has added" stays current without anyone clicking. It runs after the crawl has
+    released its lock and never fails the crawl: a problem is only logged."""
+    try:
+        import gaps_track
+        if gaps_track.has_suggestions():
+            print()
+            print("Following up the gap finder's suggestions ...")
+            gaps_track.after_crawl()
+    except Exception as e:  # the crawl itself is done and saved; this is an extra
+        print(f"Gap finder follow-up skipped: {type(e).__name__}: {e}")
 
 
 def _run(config, started, base, force_full, usage=False):

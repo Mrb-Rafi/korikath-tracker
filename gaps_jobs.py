@@ -16,6 +16,7 @@ from pathlib import Path
 import gaps_collect
 import gaps_finder
 import gaps_output
+import gaps_track
 from gaps_client import Client
 
 BASE = Path(__file__).resolve().parent
@@ -50,14 +51,67 @@ def stem_ok(stem):
     return (OUTPUT / stem).resolve().parent == OUTPUT.resolve()
 
 
+_track = {"state": "idle", "log": [], "error": None, "started": None, "finished": None, "progress": 0.0, "stage": ""}
+
+
 def status():
     with _lock:
         return dict(_job, log=list(_job["log"]))
 
 
 def busy():
+    """A search or a follow-up check is running (the server doesn't close itself while one is)."""
     with _lock:
-        return _job["state"] == "running"
+        return _job["state"] == "running" or _track["state"] == "running"
+
+
+# ---- Follow-up of earlier suggestions (gaps_track.py) ------------------------------------------------------------
+
+def track_status():
+    with _lock:
+        return dict(_track, log=list(_track["log"]))
+
+
+def tracking():
+    """The last follow-up check (gaps/tracking.json), or None."""
+    try:
+        return json.loads(gaps_track.TRACKING.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _run_track():
+    def log(line):
+        with _lock:
+            _track["log"].append(line)
+
+    def progress(frac, stage):
+        with _lock:
+            _track["progress"] = max(_track["progress"], min(frac, 0.99))
+            _track["stage"] = stage
+
+    try:
+        # a 6-hour cache: a check should see today's pages, but two checks in a row needn't ask twice
+        gaps_track.check(Client(CACHE, ttl_days=0.25), log=log, progress=progress)
+        state, error = "done", None
+    except Exception as e:
+        traceback.print_exc()
+        state, error = "error", f"{type(e).__name__}: {e}"
+    with _lock:
+        _track.update(state=state, error=error, finished=now(), progress=1.0 if state == "done" else _track["progress"],
+                      stage="Done" if state == "done" else _track["stage"])
+
+
+def start_track():
+    """Start a follow-up check in the background. Returns an error message, or None."""
+    if not any(OUTPUT.glob("*/result.json")):
+        return "There are no searches to follow up yet."
+    with _lock:
+        if _track["state"] == "running":
+            return "A check is already running."
+        _track.update(state="running", log=[], error=None, finished=None, progress=0.0, stage="Starting", started=now())
+    threading.Thread(target=_run_track, daemon=True).start()
+    return None
 
 
 def _run(request, stem):
@@ -74,6 +128,7 @@ def _run(request, stem):
         result = gaps_finder.find_gaps(request, Client(CACHE), BASE, log=log, progress=progress)
         progress(0.99, "Saving the result")
         gaps_output.write(result, OUTPUT / stem)
+        gaps_track.record_suggestions(result, stem)  # kept for good, so the follow-up knows when it was suggested
         im = result["impact"]
         log(f"Done: {im['subjects']:,} places with no photo, approximately {gaps_output.approx(im['views_day'])} "
             f"views a day without one.")

@@ -212,6 +212,33 @@ has its own address (`#/activity/crawls`, `#/reach/file-requests`, ...).
       (the upload link files photos under Project Korikath), then the lists.
     - Each list as CSV.
   - **Earlier searches:** reopens any past search, and fills in the form so it can be changed and run again.
+  - **What it has added to Project Korikath** (`#/photograph/impact`): follows up every place the gap finder has
+    suggested. **It runs by itself after every crawl that checks on-wiki usage** (the daily quick check and the
+    weekly full crawl), right after the usage log is updated, so nobody has to remember. **Check now** runs it at
+    any time, in the background with an approximate progress bar. The last result stays on the page, with when
+    and how it ran. A failed follow-up never fails the crawl; it is noted in `logs\scheduled.log`.
+    - **Figures:**
+      - places suggested
+      - places that now have a Korikath photo, places filled by someone else's photo, places still open
+      - Korikath photos placed on the suggested articles
+      - Korikath photos set as Wikidata images
+      - photos uploaded after the suggestion
+      - **views since placed:** the articles' page views from the day each photo appeared to yesterday, from
+        Wikimedia's pageviews API
+      - **views a day:** what those pages bring the photos from now on
+    - **Tables:** a table by search, and every Korikath photo placed (the place, the page, the file, when it
+      appeared and how that is known, and the views since).
+
+    What counts as added:
+    - **A page that had no photographs when suggested:** any photo on it now came later.
+    - **A page that had one or two:** a Korikath photo counts only if Reoa's usage log shows it was added after
+      the suggestion, or it was uploaded after it.
+    - **When a photo appeared:** the usage log's time, else the upload time, else the first check that saw it.
+    - **Each place counts once,** from the first search that suggested it. Every finished search is recorded for
+      good in `gaps/suggestions.jsonl`, so running a search again doesn't move that date.
+    - **Views are approximate:** they are views of a page that shows the photo.
+    - **Not proof of cause:** the check shows what was filled after the suggestion, not that the suggestion caused
+      it.
 
   What counts:
   - **Places:** those with coordinates (Wikidata, and English Wikipedia's own) within the radius. People, events
@@ -441,6 +468,7 @@ python top_viewed.py --year 2025 --limit 50          top viewed files of a year 
                               --device, --brand, --kind, --category, --media, --assessed, --group, --human, --csv FILE)
 python find_gaps.py gaps/requests/NAME.json --pdf   the gap finder for a saved search, with the volunteer's PDF
                               (--refresh ignores the cache; RESULT.json --from-result --pdf makes a PDF of an earlier one)
+python find_gaps.py --track   follow up every earlier suggestion: what the gap finder has added (gaps/tracking.json)
 ```
 
 ## Settings (`config.json`)
@@ -479,8 +507,9 @@ Copy `config.example.json` to `config.json` and fill in your own details. `confi
 - `top_viewed.py`: the most viewed files for a period and filters (the "Top viewed files" section and command line)
 - `exports.py`: PDF data extracts of the dashboard's search and query results
 - `gaps_finder.py` and the other `gaps_*.py`, `find_gaps.py`: the gap finder (the "Where to photograph" page and
-  command line). `gaps_finder.py` lists what each module does. `gaps/` holds its searches (`requests/`), results
-  (`output/`) and API cache (`cache/`)
+  command line). `gaps_finder.py` lists what each module does; `gaps_track.py` is the follow-up of earlier
+  suggestions. `gaps/` holds its searches (`requests/`), results (`output/`), API cache (`cache/`), the record of
+  every suggestion (`suggestions.jsonl`) and the latest follow-up (`tracking.json`)
 - `report.py`: PDF reports (project and per contributor), from the dashboard's data and the saved data files
 - `install.py`: creates the shortcut, its icon (`reoa.ico`, Reoa's mark; `logo.svg` is the logo) and the scheduled tasks
 - `dashboard_template.html`: dashboard page; data is embedded into `dashboard.html` at build time

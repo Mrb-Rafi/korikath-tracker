@@ -804,7 +804,7 @@
   <div id="page-photograph" hidden>
     <h2 class="page-title">Where to photograph</h2>
     <p class="sub page-intro">Enter where a volunteer lives or likes to go. Reoa lists the nearby places that need a new photograph on Wikidata and English Wikipedia, most-viewed first, and makes a PDF to send them. Only reads; it never edits a wiki.</p>
-    <nav class="jump" aria-label="On this page"><a href="#/photograph/new">New search</a><a href="#/photograph/result">Result</a><a href="#/photograph/earlier">Earlier searches</a></nav>
+    <nav class="jump" aria-label="On this page"><a href="#/photograph/new">New search</a><a href="#/photograph/result">Result</a><a href="#/photograph/earlier">Earlier searches</a><a href="#/photograph/impact">What it has added</a></nav>
     <section id="sec-gf-new">
       <h2>New search</h2>
       <form id="gfForm" class="gf-form" autocomplete="off">
@@ -842,6 +842,17 @@
     <section id="sec-gf-earlier">
       <h2>Earlier searches</h2>
       <ul class="gf-runs" id="gfRuns"><li class="sub">None yet.</li></ul>
+    </section>
+    <section id="sec-gf-impact">
+      <h2>What it has added to Project Korikath</h2>
+      <p class="sub" style="max-width:90ch">Every place the gap finder has suggested is followed up: does it now have a Korikath photo, on its Wikidata entry or its Wikipedia articles, that wasn't there when it was suggested? For each Korikath photo placed on an article, the views are that article's page views since the photo appeared. A place suggested by several searches counts once. This shows what was filled after the suggestion; it can't prove the suggestion caused it.</p>
+      <div class="row"><button type="button" class="btn primary" id="gfTrackBtn">Check now</button><span class="sub" id="gfTrackWhen"></span></div>
+      <div id="gfTrackProgress" hidden>
+        <div class="gf-bar" id="gfTrackBar" role="progressbar" aria-label="Approximate progress of the check" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="gfTrackFill"></div></div>
+        <div class="gf-barlabel"><b id="gfTrackStage">Starting</b><span id="gfTrackPct"></span></div>
+        <div id="gfTrackAlert" class="gf-alert" hidden></div>
+      </div>
+      <div id="gfImpact"><p class="empty">No check yet. It runs by itself after the next daily crawl, or click Check now.</p></div>
     </section>
   </div>
 </div>
@@ -3533,7 +3544,7 @@ function setupGaps() {
     $("gfHero").innerHTML = `
       <div class="n">${fmt(im.subjects)}</div>
       <div class="t">places near ${esc(places)} have no photo on Wikipedia</div>
-      <p class="lede">Their pages are opened <b>approximately ${approx(im.views_day)} times a day</b>, roughly <b>${im.views_minute} times every minute</b>, and nobody sees a photo of them.</p>
+      <p class="lede">Their pages are opened <b>approximately ${approx(im.views_day)} times a day</b>${im.views_minute >= 1 ? `, roughly <b>${im.views_minute} times every minute</b>` : Math.round(im.views_day / 24) >= 1 ? `, about <b>${Math.round(im.views_day / 24)} time${Math.round(im.views_day / 24) === 1 ? "" : "s"} an hour</b>` : ""}, and nobody sees a photo of them.</p>
       <div class="kpis">
         <div class="kpi"><div class="label">Visits a year, no photo to see</div><div class="value">${approx(im.views_year)}</div><div class="sub">approximate</div></div>
         <div class="kpi"><div class="label">Wikidata entries · English articles</div><div class="value">${fmt(im.items_without_p18)} · ${fmt(im.articles_without_photo ?? im.articles_without_lead)}</div><div class="sub">with no image, and with no photo (many places miss both)</div></div>
@@ -3579,6 +3590,83 @@ function setupGaps() {
     startRunning();
     poll();
   };
+  // ---- What it has added: follow-up of every suggestion (gaps_track.py, /api/gaps/impact and /api/gaps/track)
+  const STATUS = {korikath: "Korikath photo", others: "Filled by others", open: "Open"};
+  function drawImpact(rec) {
+    if (!rec) { $("gfImpact").innerHTML = `<p class="empty">No check yet. It runs by itself after the next daily crawl, or click Check now.</p>`; $("gfTrackWhen").textContent = "Checked by itself after each daily crawl"; return; }
+    $("gfTrackWhen").textContent = `Last checked ${when(rec.checked_at)}${rec.trigger ? ` (${rec.trigger})` : ""}. It also runs by itself after each daily crawl.`;
+    const T = rec.totals, subs = Object.values(rec.subjects);
+    const placed = [];
+    subs.forEach((s) => (s.now_state?.placements || []).forEach((p) => placed.push({s, p})));
+    $("gfImpact").innerHTML = `
+      <div class="kpis">
+        <div class="kpi"><div class="label">Places suggested</div><div class="value">${fmt(T.suggested)}</div><div class="sub">in ${fmt(rec.by_search.length)} search${rec.by_search.length === 1 ? "" : "es"}</div></div>
+        <div class="kpi"><div class="label">Now with a Korikath photo</div><div class="value">${fmt(T.korikath)}</div><div class="sub">${!T.korikath ? "0%" : 100 * T.korikath / T.suggested < 1 ? "under 1%" : Math.round(100 * T.korikath / T.suggested) + "%"} of the places suggested</div></div>
+        <div class="kpi"><div class="label">Filled by others</div><div class="value">${fmt(T.others)}</div><div class="sub">gap closed, not with a Korikath photo</div></div>
+        <div class="kpi"><div class="label">Still open</div><div class="value">${fmt(T.open)}</div><div class="sub">no photo yet</div></div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><div class="label">Korikath photos on articles</div><div class="value">${fmt(T.article_usages)}</div><div class="sub">new uses on the suggested pages</div></div>
+        <div class="kpi"><div class="label">Wikidata images set</div><div class="value">${fmt(T.wikidata_images)}</div><div class="sub">Korikath photos as the item's image</div></div>
+        <div class="kpi"><div class="label">New photos</div><div class="value">${fmt(T.new_photos)}</div><div class="sub">uploaded after the suggestion</div></div>
+        <div class="kpi"><div class="label">Views since placed</div><div class="value">${approx(T.views_since)}</div><div class="sub">approximate; ${approx(T.views_day_now)} a day from now on</div></div>
+      </div>
+      <h3>By search</h3>
+      <div class="scroll"><table id="gfBySearch"></table></div>
+      <h3>Korikath photos placed on suggested pages</h3>
+      ${placed.length ? `<div class="scroll"><table id="gfPlaced"></table></div>` : `<p class="empty">None yet. When a Korikath photo appears on a suggested page or Wikidata entry, it is listed here.</p>`}
+      <p class="sub">Views: the article's page views from the day the photo appeared (Reoa's usage log, else its upload date, else the first check that saw it) to yesterday, from Wikimedia's pageviews API; they are views of a page that shows the photo, so approximate. Wikidata images count as set, with no views of their own. A photo on a page that had one or two photos counts only if it was added or uploaded after the suggestion. Checked ${esc(when(rec.checked_at))}; Korikath files from crawl ${esc(rec.reoa_crawl)}.</p>`;
+    sortTable("gfBySearch", [
+      {label: "Search", text: true, key: (b) => b.name || "", cell: (b) => `<strong>${esc(b.name)}</strong><div class="sub">${esc((b.generated_at || "").slice(0, 10))}</div>`},
+      {label: "Suggested", cls: "num", key: (b) => b.suggested, cell: (b) => fmt(b.suggested)},
+      {label: "Korikath photo", cls: "num", key: (b) => b.korikath, cell: (b) => fmt(b.korikath)},
+      {label: "Filled by others", cls: "num", key: (b) => b.others, cell: (b) => fmt(b.others)},
+      {label: "Open", cls: "num", key: (b) => b.open, cell: (b) => fmt(b.open)},
+      {label: "Views since (approx.)", cls: "num", key: (b) => b.views_since, cell: (b) => approx(b.views_since)},
+    ], rec.by_search, 25, 0);
+    if (!placed.length) return;
+    const pageLink = (p) => p.wiki === "www.wikidata.org"
+      ? `<a href="https://www.wikidata.org/wiki/${esc(p.title)}" target="_blank" rel="noopener">Wikidata ${esc(p.title)}</a>`
+      : `<a href="https://${p.wiki}/wiki/${encodeURIComponent(p.title.replace(/ /g, "_"))}" target="_blank" rel="noopener">${p.wiki.startsWith("bn.") ? "Bangla" : "English"}: ${esc(p.title)}</a>`;
+    sortTable("gfPlaced", [
+      {label: "Place", text: true, key: (x) => x.s.label || "", cell: (x) => `<strong>${esc(x.s.label)}</strong><div class="sub">${esc(x.s.what)}</div>`},
+      {label: "Page", text: true, key: (x) => x.p.title, cell: (x) => pageLink(x.p)},
+      {label: "Korikath photo", text: true, key: (x) => x.p.file, cell: (x) => `<a href="${WIKI}File:${encodeURIComponent(x.p.file.replace(/ /g, "_"))}" target="_blank" rel="noopener">${esc(x.p.file)}</a>${x.p.new_upload ? `<div class="sub">uploaded after the suggestion</div>` : ""}`},
+      {label: "Since", text: true, key: (x) => x.p.at || "", cell: (x) => `${esc((x.p.at || "").slice(0, 10))}<div class="sub">${esc(x.p.source)}</div>`},
+      {label: "Views since (approx.)", cls: "num", key: (x) => x.s.views_since, cell: (x) => x.p.wiki === "www.wikidata.org" ? "–" : approx(x.s.views_since)},
+    ], placed, 25, 3);
+  }
+  function setTrackBar(j) {
+    const pct = Math.round((j.progress || 0) * 100);
+    $("gfTrackFill").style.width = pct + "%";
+    $("gfTrackBar").setAttribute("aria-valuenow", pct);
+    $("gfTrackStage").textContent = j.stage || "";
+    $("gfTrackPct").textContent = j.state === "done" ? `Done in ${elapsed(j.started)}` : `About ${pct}% · ${elapsed(j.started)}`;
+  }
+  async function pollTrack() {
+    const d = await (await fetch("/api/gaps/impact")).json();
+    setTrackBar(d.job);
+    if (d.job.state === "running") { setTimeout(pollTrack, 1000); return; }
+    $("gfTrackBtn").disabled = false;
+    if (d.job.state === "error") { $("gfTrackAlert").textContent = "The check stopped: " + d.job.error; $("gfTrackAlert").hidden = false; }
+    drawImpact(d.tracking);
+  }
+  $("gfTrackBtn").onclick = async () => {
+    const r = await fetch("/api/gaps/track", {method: "POST", headers: {"X-Reoa": "1"}});
+    const d = await r.json();
+    $("gfTrackProgress").hidden = false;
+    if (!r.ok) { $("gfTrackAlert").textContent = d.error; $("gfTrackAlert").hidden = false; return; }
+    $("gfTrackAlert").hidden = true;
+    $("gfTrackBtn").disabled = true;
+    setTrackBar({progress: 0, stage: "Starting", state: "running", started: new Date().toISOString()});
+    pollTrack();
+  };
+  async function loadImpact() {
+    const d = await (await fetch("/api/gaps/impact")).json();
+    if (d.job.state === "running") { $("gfTrackProgress").hidden = false; $("gfTrackBtn").disabled = true; pollTrack(); }
+    else drawImpact(d.tracking);
+  }
+
   // Loaded the first time the page is opened (the server is only asked when someone uses it)
   window.openGaps = async () => {
     if (loaded) return;
@@ -3586,6 +3674,7 @@ function setupGaps() {
     areaRow();
     let runs = [];
     try { runs = await loadRuns(); } catch (e) { showAlert("The gap finder needs the dashboard opened with the Reoa shortcut."); $("gfProgress").hidden = false; return; }
+    loadImpact();
     const j = await (await fetch("/api/gaps/job")).json();
     if (j.state === "running") { startRunning(); poll(); }
     else if (runs.length) show(runs[0].stem);
@@ -3602,7 +3691,7 @@ const PAGE_TITLES = {home: "Overview · Reoa", collection: "Collection · Reoa",
 const SECTIONS = {collection: {growth: "sec-growth", tree: "sec-tree", map: "sec-map"},
   reach: {usage: "sec-usage", "file-requests": "sec-requests", "top-viewed": "sec-top-viewed"},
   uploaders: {files: "sec-files"}, activity: {changes: "sec-changes", "usage-changes": "sec-usage-changes", crawls: "sec-crawls"},
-  photograph: {new: "sec-gf-new", result: "sec-gf-result", earlier: "sec-gf-earlier"}};
+  photograph: {new: "sec-gf-new", result: "sec-gf-result", earlier: "sec-gf-earlier", impact: "sec-gf-impact"}};
 function route() {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
   const [page, part] = path.split("/");

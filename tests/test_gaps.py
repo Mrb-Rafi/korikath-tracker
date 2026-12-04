@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gaps_collect as collect  # noqa: E402
 import gaps_jobs  # noqa: E402
 import gaps_rank as rank  # noqa: E402
+import gaps_track  # noqa: E402
 
 
 def rec(**kw):
@@ -179,6 +180,134 @@ class JobsTest(unittest.TestCase):
 
     def test_a_request_needs_an_area(self):
         self.assertEqual(gaps_jobs.start({"name": "x", "areas": []}), (None, "Add at least one area."))
+
+
+class TrackingTest(unittest.TestCase):
+    """The follow-up rules (gaps_track.outcome): what counts as filled with a Korikath photo, and since when."""
+    T0 = "2026-12-01T00:00:00Z"
+    NOW = gaps_track._utc("2026-12-20T00:00:00Z")
+    K = {"Korikath college.jpg", "Korikath old.jpg"}
+    UP = {"Korikath college.jpg": gaps_track._utc("2026-12-05T10:00:00Z"),   # uploaded after the suggestion
+          "Korikath old.jpg": gaps_track._utc("2025-01-01T00:00:00Z")}       # long before
+
+    def subj(self, **kw):
+        s = {"key": "Q1", "qid": "Q1", "enwiki": "College", "bnwiki": None, "suggested_at": self.T0,
+             "wd_gap": False, "en_none": False, "bn_none": False, "en_few": False}
+        s.update(kw)
+        return s
+
+    def now(self, **kw):
+        n = {"p18": [], "en_exists": True, "en_photos": 0, "en_files": [], "bn_exists": False, "bn_photos": 0, "bn_files": []}
+        n.update(kw)
+        return n
+
+    def run_outcome(self, subj, now, added=None, first_seen=None):
+        return gaps_track.outcome(subj, now, self.K, self.UP, added or {}, first_seen or {}, self.NOW)
+
+    def test_korikath_wikidata_image_on_a_list1_place(self):
+        o = self.run_outcome(self.subj(wd_gap=True, en_none=True), self.now(p18=["Korikath college.jpg"]))
+        self.assertEqual(o["status"], "korikath")
+        self.assertEqual([(p["page"], p["file"]) for p in o["placements"]], [("wd:Q1", "Korikath college.jpg")])
+
+    def test_korikath_photo_on_an_article_that_had_none(self):
+        o = self.run_outcome(self.subj(en_none=True), self.now(en_photos=1, en_files=["Korikath college.jpg", "Logo.svg"]))
+        self.assertEqual(o["status"], "korikath")
+        p = o["placements"][0]
+        self.assertEqual((p["page"], p["source"], p["new_upload"]), ("en:College", "upload date", True))
+        self.assertEqual(p["at"], "2026-12-05T10:00:00Z")
+
+    def test_usage_log_time_wins_and_old_upload_is_not_new(self):
+        added = {("en.wikipedia.org", "College", "Korikath old.jpg"): gaps_track._utc("2026-12-07T08:00:00Z")}
+        o = self.run_outcome(self.subj(en_none=True), self.now(en_photos=1, en_files=["Korikath old.jpg"]), added)
+        p = o["placements"][0]
+        self.assertEqual((p["source"], p["at"], p["new_upload"]), ("usage log", "2026-12-07T08:00:00Z", False))
+
+    def test_without_a_date_it_counts_from_when_first_seen(self):
+        seen = {("en:College", "Korikath old.jpg"): gaps_track._utc("2026-12-10T00:00:00Z")}
+        o = self.run_outcome(self.subj(en_none=True), self.now(en_photos=1, en_files=["Korikath old.jpg"]), first_seen=seen)
+        self.assertEqual((o["placements"][0]["source"], o["placements"][0]["at"]), ("first seen by a check", "2026-12-10T00:00:00Z"))
+
+    def test_someone_elses_photo_closes_the_gap_but_is_not_korikath(self):
+        o = self.run_outcome(self.subj(en_none=True), self.now(en_photos=1, en_files=["Other person.jpg"]))
+        self.assertEqual((o["status"], o["closed"], o["placements"]), ("others", ["en"], []))
+
+    def test_still_open(self):
+        self.assertEqual(self.run_outcome(self.subj(en_none=True), self.now())["status"], "open")
+
+    def test_few_photos_page_needs_proof_that_the_photo_came_later(self):
+        few = self.subj(en_few=True)
+        # an old Korikath photo with no record of being added: it may have been there already
+        o = self.run_outcome(few, self.now(en_photos=2, en_files=["Korikath old.jpg", "Other.jpg"]))
+        self.assertEqual(o["status"], "open")
+        # the usage log saw it added after the suggestion
+        added = {("en.wikipedia.org", "College", "Korikath old.jpg"): gaps_track._utc("2026-12-03T00:00:00Z")}
+        o = self.run_outcome(few, self.now(en_photos=2, en_files=["Korikath old.jpg", "Other.jpg"]), added)
+        self.assertEqual(o["status"], "korikath")
+        # an addition logged before the suggestion doesn't count
+        added = {("en.wikipedia.org", "College", "Korikath old.jpg"): gaps_track._utc("2026-11-20T00:00:00Z")}
+        o = self.run_outcome(few, self.now(en_photos=2, en_files=["Korikath old.jpg", "Other.jpg"]), added)
+        self.assertEqual(o["status"], "open")
+
+    def test_suggestions_count_once_with_the_earliest_baseline(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            def save(stem, when, lists):
+                Path(d, stem).mkdir()
+                Path(d, stem, "result.json").write_text(json.dumps({"generated_at": when, "lists": lists}), encoding="utf-8")
+            row = {"qid": "Q1", "label": "College", "enwiki": "College", "bnwiki": "কলেজ"}
+            save("later", "2026-12-10T00:00:00Z", {"list1": [], "list2": [], "list3": [dict(row, photos_in_article=1)]})
+            save("first", "2026-12-01T00:00:00Z", {"list1": [row], "list2": [], "list3": []})
+            subs = gaps_track.load_suggestions(d, Path(d) / "ledger.jsonl")
+            # a search run again later doesn't move the date: the ledger keeps the first one
+            save("again", "2026-12-15T00:00:00Z", {"list1": [row], "list2": [], "list3": []})
+            gaps_track.record_suggestions(json.loads(Path(d, "again", "result.json").read_text(encoding="utf-8")), "again",
+                                          Path(d) / "ledger.jsonl")
+            self.assertEqual(gaps_track.load_suggestions(d, Path(d) / "ledger.jsonl")["Q1"]["suggested_at"], "2026-12-01T00:00:00Z")
+        self.assertEqual(len(subs), 1)
+        s = subs["Q1"]
+        self.assertEqual((s["suggested_at"], s["first_search"], sorted(s["searches"])), ("2026-12-01T00:00:00Z", "first", ["first", "later"]))
+        self.assertEqual((s["wd_gap"], s["en_none"], s["bn_none"], s["en_few"]), (True, True, True, False))
+
+    def test_totals(self):
+        subs = {"a": {"now_state": {"status": "korikath", "placements": [
+                    {"wiki": "www.wikidata.org", "file": "x.jpg", "new_upload": True},
+                    {"wiki": "en.wikipedia.org", "file": "x.jpg", "new_upload": True}]}, "views_since": 120, "views_day_now": 4.4},
+                "b": {"now_state": {"status": "others", "placements": []}, "views_since": 0, "views_day_now": 0},
+                "c": {"now_state": {"status": "open", "placements": []}, "views_since": 0, "views_day_now": 0}}
+        t = gaps_track.totals(subs)
+        self.assertEqual((t["suggested"], t["korikath"], t["others"], t["open"]), (3, 1, 1, 1))
+        self.assertEqual((t["wikidata_images"], t["article_usages"], t["new_photos"], t["views_since"]), (1, 1, 1, 120))
+
+
+class AfterCrawlTest(unittest.TestCase):
+    """The follow-up that runs after each crawl with a usage check must never fail the crawl."""
+
+    def test_a_failing_follow_up_is_only_logged(self):
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+        import tracker
+        out = io.StringIO()
+        failing = mock.patch.object(gaps_track, "after_crawl", side_effect=RuntimeError("Wikimedia unreachable"))
+        with mock.patch.object(gaps_track, "has_suggestions", return_value=True), failing, redirect_stdout(out):
+            tracker.follow_up_gaps()  # must not raise
+        self.assertIn("Gap finder follow-up skipped: RuntimeError: Wikimedia unreachable", out.getvalue())
+
+    def test_nothing_to_follow_up_does_nothing(self):
+        from unittest import mock
+        import tracker
+        with mock.patch.object(gaps_track, "has_suggestions", return_value=False), \
+                mock.patch.object(gaps_track, "after_crawl") as after:
+            tracker.follow_up_gaps()
+        after.assert_not_called()
+
+    def test_only_crawls_with_a_usage_check_follow_up(self):
+        import inspect
+        import tracker
+        lines = [line.strip() for line in inspect.getsource(tracker.run).splitlines()]
+        i = lines.index("if usage or usage_only:")
+        self.assertEqual(lines[i + 1], "follow_up_gaps()")
 
 
 if __name__ == "__main__":

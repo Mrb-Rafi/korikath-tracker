@@ -121,7 +121,7 @@ class DashboardStructureTests(unittest.TestCase):
         self.assertEqual(pages, ["home", "collection", "reach", "uploaders", "activity", "photograph"])
         sections = {"collection": {"growth", "tree", "map"}, "reach": {"usage", "file-requests", "top-viewed"},
                     "uploaders": {"files"}, "activity": {"changes", "usage-changes", "crawls"},
-                    "photograph": {"new", "result", "earlier"}}
+                    "photograph": {"new", "result", "earlier", "impact"}}
         for page, parts in sections.items():
             for part in parts:
                 self.assertTrue(re.search(rf'"?{re.escape(part)}"?: "sec-', text), f"no section {page}/{part} in the router")
@@ -133,7 +133,7 @@ class DashboardStructureTests(unittest.TestCase):
             if part:
                 self.assertIn(part, sections[page], f"link to unknown section #/{page}/{part}")
         for sid in ("sec-growth", "sec-tree", "sec-map", "sec-usage", "sec-requests", "sec-top-viewed", "sec-files", "sec-changes",
-                    "sec-usage-changes", "sec-crawls", "sec-gf-new", "sec-gf-result", "sec-gf-earlier"):
+                    "sec-usage-changes", "sec-crawls", "sec-gf-new", "sec-gf-result", "sec-gf-earlier", "sec-gf-impact"):
             self.assertTrue(f'id="{sid}"' in text, f"no element {sid}")
 
 

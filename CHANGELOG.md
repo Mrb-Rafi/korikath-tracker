@@ -3,6 +3,39 @@
 Every version of Reoa's code (tool version) and of what it counts (method version). Each entry says which
 figures a change affects. Versions are recorded in every data file's metadata, every run record and every report.
 
+## Tool 2.8.0 · Method M2 · 2026-12-04
+
+- **What the gap finder has added** (Where to photograph → What it has added, `#/photograph/impact`): a follow-up
+  of every place the gap finder has suggested.
+  - **Check now** looks at each place's Wikidata image and article photos now. Each place is either:
+    - **filled with a Korikath photo** that wasn't there when it was suggested
+    - **filled by someone else's photo**
+    - **still open**
+  - It counts:
+    - Korikath photos placed on articles
+    - Wikidata images set
+    - photos uploaded after the suggestion
+    - **views since placed:** the articles' page views from the day each photo appeared, from the pageviews API,
+      so approximate
+    - **views a day** from now on
+
+    By search, with a table of every photo placed. Also `python find_gaps.py --track` (`gaps_track.py`).
+  - **It runs by itself after every crawl that checks on-wiki usage** (the daily quick check and the weekly full
+    crawl), once the crawl has released its lock. A problem with it is logged and never fails the crawl.
+  - **What counts:**
+    - **Pages that had no photos when suggested:** any photo now is new.
+    - **Pages that had one or two:** a Korikath photo needs proof it came later (the usage log, or its upload
+      date).
+    - Each place counts once, from its first suggestion.
+    - It shows what was filled after a suggestion, not that the suggestion caused it.
+- **Every finished search is recorded for good** in `gaps/suggestions.jsonl`, so running a search again doesn't move
+  the date its places were first suggested. Searches made before this version are recorded from their saved results,
+  so they count from their latest run (4 December 2026).
+- **Small areas:** the summary gives views per hour when they are under one a minute, instead of "0 times every
+  minute".
+
+No figure changed.
+
 ## Tool 2.7.0 · Method M2 · 2026-12-04
 
 - **Where to photograph** (new page, `#/photograph`): the gap finder. Give it a volunteer's areas, as a name, a

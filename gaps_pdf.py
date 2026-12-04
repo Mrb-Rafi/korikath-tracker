@@ -38,6 +38,14 @@ def approx(n):
     return big(r)
 
 
+def rate(im):
+    """', roughly 3 times every minute' or ', about 40 times an hour', or nothing when it is under once an hour."""
+    if im["views_minute"] >= 1:
+        return f', roughly <b>{im["views_minute"]:g} times every minute</b>'
+    hour = round(im["views_day"] / 24)
+    return f', about <b>{hour} time{"s" if hour != 1 else ""} an hour</b>' if hour >= 1 else ""
+
+
 def per_day(v):
     return "under 1" if v < 1 else f"{v:,.0f}"
 
@@ -146,8 +154,8 @@ def cover(result, reoa_dir):
 <div><div class="brand">{_mark(reoa_dir)}<span>REOA</span></div>
 <div class="kicker">Project Korikath · For {e(who)}</div></div>
 <h1><span class="n">{im["subjects"]:,}</span>places near you have no photo on Wikipedia</h1>
-<p class="lede">Around {e(places)}, their pages are opened <b>approximately {approx(im["views_day"])} times a day</b>,
-roughly <b>{im["views_minute"]:g} times every minute</b>, and nobody sees a photo of them.</p>
+<p class="lede">Around {e(places)}, their pages are opened <b>approximately {approx(im["views_day"])} times a day</b>{rate(im)},
+and nobody sees a photo of them.</p>
 <div class="tiles">
   <div class="tile"><div class="value">{approx(im["views_year"])}</div><div class="label">approximate visits a year to these pages, with no photo to see</div></div>
   <div class="tile"><div class="value">{im["items_without_p18"]:,} and {im.get("articles_without_photo", im.get("articles_without_lead", 0)):,}</div><div class="label">Wikidata entries with no image, and English articles with no photo (many places miss both)</div></div>

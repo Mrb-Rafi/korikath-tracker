@@ -203,6 +203,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/gaps/runs":
             return self.send(200, json.dumps(gaps_jobs.runs(), ensure_ascii=False).encode("utf-8"),
                              "application/json; charset=utf-8")
+        if path == "/api/gaps/impact":
+            return self.send(200, json.dumps({"job": gaps_jobs.track_status(), "tracking": gaps_jobs.tracking()},
+                                             ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
         stem = q.get("name", "")
         res = gaps_jobs.result_path(stem)
         if path not in ("/api/gaps/result", "/api/gaps/csv", "/api/gaps/pdf"):
@@ -281,6 +284,9 @@ class Handler(BaseHTTPRequestHandler):
                 request = None
             stem, err = gaps_jobs.start(request)
             return self.send(409 if err else 202, {"error": err} if err else {"started": stem})
+        if path == "/api/gaps/track":
+            err = gaps_jobs.start_track()
+            return self.send(409 if err else 202, {"error": err} if err else {"started": True})
         if path in ("/api/crawl/quick", "/api/crawl/full", "/api/crawl/usage"):
             mode = path.rsplit("/", 1)[1]
             if start_crawl(mode):
