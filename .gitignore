@@ -16,6 +16,9 @@ runs/
 archive/
 logs/
 
+# Gap finder's working data: saved searches, results and its API cache (not statistics; not archived)
+gaps/
+
 # Generated or transient
 dashboard.html
 map_points.js

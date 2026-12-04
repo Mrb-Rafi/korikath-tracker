@@ -3,6 +3,31 @@
 Every version of Reoa's code (tool version) and of what it counts (method version). Each entry says which
 figures a change affects. Versions are recorded in every data file's metadata, every run record and every report.
 
+## Tool 2.7.0 · Method M2 · 2026-12-04
+
+- **Where to photograph** (new page, `#/photograph`): the gap finder. Give it a volunteer's areas, as a name, a
+  Wikidata ID, or a position or Google Maps link, each with a radius. It lists the nearby places that need a new
+  photograph, most-viewed first:
+  1. Wikidata entries with no image whose Wikipedia articles have no photographs
+  2. English Wikipedia articles with no photographs
+  3. English articles with only one or two
+
+  The page shows a summary for the volunteer, and makes a PDF for them in Reoa's style plus each list as CSV.
+  Searches run in the background with an approximate progress bar and can be reopened later. Also
+  `python find_gaps.py` (`gaps_*.py`).
+  - **What counts:**
+    - **Places:** those with coordinates within the radius, leaving out people, events and electoral areas.
+    - **Photographs:** logos, maps, icons and flags don't count.
+    - **Views:** 60-day averages of English and Bangla page views, so they are shown as approximate.
+  - **What it isn't:**
+    - It only reads; it never edits a wiki.
+    - Its data in `gaps/` is working data: not statistics, not archived, not in git.
+    - The PDF is a worklist, not an issued report.
+- The dashboard now has six pages; the tab bar ends with **Where to photograph**.
+- The server's idle shutdown waits while a gap finder search runs.
+
+No figure changed.
+
 ## Tool 2.6.1 · Method M2 · 2026-11-27
 
 - **Jump links and tabs work on every click:** clicking a link to the section already in the address (e.g. Reach →

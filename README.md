@@ -66,9 +66,9 @@ how many files it covers. Making one takes
 opened with the shortcut.
 
 The dashboard is styled Swiss Mono: black, white and greys (the inverse in dark mode), Archivo type, black
-rules instead of boxes. It has five pages, reached from the tab bar at the top: **Overview**, **Collection**, **Reach**,
-**Uploaders** and **Activity**. The browser's Back button works between them, and each section has its own address
-(`#/activity/crawls`, `#/reach/file-requests`, ...).
+rules instead of boxes. It has six pages, reached from the tab bar at the top: **Overview**, **Collection**, **Reach**,
+**Uploaders**, **Activity** and **Where to photograph**. The browser's Back button works between them, and each section
+has its own address (`#/activity/crawls`, `#/reach/file-requests`, ...).
 
 - **Overview** (`#/`): how the project is doing at a glance. While a crawl runs, a line at the top shows its
   progress and time left. Then, in this order:
@@ -189,6 +189,43 @@ rules instead of boxes. It has five pages, reached from the tab bar at the top: 
 
     A crawl runs in the background with no window, so you can close the page and it keeps going. When it's done,
     the page refreshes itself.
+- **Where to photograph** (`#/photograph`): the gap finder. It finds the places near a volunteer that need a new
+  photograph, most-viewed first, so Korikath photos go where most people will see them.
+  - **New search:**
+    - **Input:** the volunteer's name and areas. Each area takes a name, a Wikidata ID, or a position (numbers or
+      a pasted Google Maps link), plus a radius (5 km by default).
+    - **Places that can't be found:** if a name can't be placed, the page lists what the searches found and asks
+      for the position.
+    - **Progress:** shown live with an approximate progress bar. A new area takes a few minutes; one asked about in
+      the last 7 days takes seconds.
+    - **Earlier result cleared:** starting a search clears the result shown before.
+  - **Result:** three lists, most-viewed first:
+    1. Wikidata entries with no image, whose Wikipedia articles have no photographs either
+    2. English Wikipedia articles with no photographs
+    3. English articles with only one or two
+
+    Above them is a summary written for the volunteer: how many places nearby have no photo, how often their pages
+    are opened without one (approximate), how many are within walking distance, and how often their photos would be
+    seen.
+  - **Downloads:**
+    - **Download PDF for the volunteer:** the same summary on page 1, the five places to start with, how to upload
+      (the upload link files photos under Project Korikath), then the lists.
+    - Each list as CSV.
+  - **Earlier searches:** reopens any past search, and fills in the form so it can be changed and run again.
+
+  What counts:
+  - **Places:** those with coordinates (Wikidata, and English Wikipedia's own) within the radius. People, events
+    and electoral areas are left out, with their subclasses.
+  - **Photographs:** logos, maps, icons and flags don't count. An article whose top shows only a logo but has
+    photos further down isn't a gap.
+  - **Wikidata entries whose articles already have photos** are left off the volunteer's lists and counted apart,
+    since an editor can use one of those.
+  - **Views:** the average daily page views of the last 60 days, so every view figure is approximate.
+
+  The PDF is a worklist, not an issued report: no report ID, no checks, not in the register. The gap finder only
+  reads Wikimedia; it never edits a wiki. Its searches, results and a 7-day cache of Wikimedia's answers are kept
+  in `gaps/`, which is working data: not statistics, not archived, not in git. It needs the dashboard opened with
+  the shortcut.
 
 **Downloading search results.** Every list you can search, filter or query has **Download CSV** and **Download
 PDF**: top viewed files, files by uploader in a category and everyone who uploaded to it, all uploaders (with the name
@@ -402,6 +439,8 @@ python user_files.py "Category" "Name" --direct   only files directly in Categor
 python user_files.py "Category"          everyone who uploaded to Category, with their counts
 python top_viewed.py --year 2025 --limit 50          top viewed files of a year (--month, --from/--to, --uploader,
                               --device, --brand, --kind, --category, --media, --assessed, --group, --human, --csv FILE)
+python find_gaps.py gaps/requests/NAME.json --pdf   the gap finder for a saved search, with the volunteer's PDF
+                              (--refresh ignores the cache; RESULT.json --from-result --pdf makes a PDF of an earlier one)
 ```
 
 ## Settings (`config.json`)
@@ -439,6 +478,9 @@ Copy `config.example.json` to `config.json` and fill in your own details. `confi
 - `user_files.py`: one uploader's files in one category (the "Files by uploader" page and command line)
 - `top_viewed.py`: the most viewed files for a period and filters (the "Top viewed files" section and command line)
 - `exports.py`: PDF data extracts of the dashboard's search and query results
+- `gaps_finder.py` and the other `gaps_*.py`, `find_gaps.py`: the gap finder (the "Where to photograph" page and
+  command line). `gaps_finder.py` lists what each module does. `gaps/` holds its searches (`requests/`), results
+  (`output/`) and API cache (`cache/`)
 - `report.py`: PDF reports (project and per contributor), from the dashboard's data and the saved data files
 - `install.py`: creates the shortcut, its icon (`reoa.ico`, Reoa's mark; `logo.svg` is the logo) and the scheduled tasks
 - `dashboard_template.html`: dashboard page; data is embedded into `dashboard.html` at build time

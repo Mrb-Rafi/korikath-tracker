@@ -115,12 +115,13 @@ class WordingTests(unittest.TestCase):
 
 
 class DashboardStructureTests(unittest.TestCase):
-    def test_five_pages_and_every_link_leads_somewhere(self):
+    def test_six_pages_and_every_link_leads_somewhere(self):
         text = (BASE / "dashboard_template.html").read_text(encoding="utf-8")
         pages = re.findall(r'<div id="page-([a-z]+)"', text)
-        self.assertEqual(pages, ["home", "collection", "reach", "uploaders", "activity"])
+        self.assertEqual(pages, ["home", "collection", "reach", "uploaders", "activity", "photograph"])
         sections = {"collection": {"growth", "tree", "map"}, "reach": {"usage", "file-requests", "top-viewed"},
-                    "uploaders": {"files"}, "activity": {"changes", "usage-changes", "crawls"}}
+                    "uploaders": {"files"}, "activity": {"changes", "usage-changes", "crawls"},
+                    "photograph": {"new", "result", "earlier"}}
         for page, parts in sections.items():
             for part in parts:
                 self.assertTrue(re.search(rf'"?{re.escape(part)}"?: "sec-', text), f"no section {page}/{part} in the router")
@@ -132,7 +133,7 @@ class DashboardStructureTests(unittest.TestCase):
             if part:
                 self.assertIn(part, sections[page], f"link to unknown section #/{page}/{part}")
         for sid in ("sec-growth", "sec-tree", "sec-map", "sec-usage", "sec-requests", "sec-top-viewed", "sec-files", "sec-changes",
-                    "sec-usage-changes", "sec-crawls"):
+                    "sec-usage-changes", "sec-crawls", "sec-gf-new", "sec-gf-result", "sec-gf-earlier"):
             self.assertTrue(f'id="{sid}"' in text, f"no element {sid}")
 
 

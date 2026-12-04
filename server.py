@@ -23,6 +23,7 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 import exports  # noqa: E402
+import gaps_jobs  # noqa: E402
 import report  # noqa: E402
 import top_viewed  # noqa: E402
 import tracker  # noqa: E402
@@ -120,6 +121,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_user_files()
         if path == "/api/top-viewed":
             return self.send_top_viewed()
+        if path.startswith("/api/gaps/"):
+            return self.send_gaps(path)
         if path in STATIC:
             name, ctype = STATIC[path]
             f = BASE / name
@@ -190,6 +193,50 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(500, {"error": str(e)})
         self.send(200, json.dumps(r, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
+    def send_gaps(self, path):
+        """The gap finder (the dashboard's Where to photograph page, gaps_*.py): the running search, earlier results, and a result's
+        JSON, CSV lists and PDF for the volunteer."""
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(self.path.partition("?")[2]).items()}
+        if path == "/api/gaps/job":
+            return self.send(200, json.dumps(gaps_jobs.status(), ensure_ascii=False).encode("utf-8"),
+                             "application/json; charset=utf-8")
+        if path == "/api/gaps/runs":
+            return self.send(200, json.dumps(gaps_jobs.runs(), ensure_ascii=False).encode("utf-8"),
+                             "application/json; charset=utf-8")
+        stem = q.get("name", "")
+        res = gaps_jobs.result_path(stem)
+        if path not in ("/api/gaps/result", "/api/gaps/csv", "/api/gaps/pdf"):
+            return self.send(404, {"error": "not found"})
+        if res is None:
+            return self.send(404, {"error": "No result with that name."})
+        if path == "/api/gaps/result":
+            return self.send(200, res.read_bytes(), "application/json; charset=utf-8")
+        if path == "/api/gaps/csv":
+            lst = q.get("list", "")
+            f = res.parent / f"{lst}.csv"
+            if lst not in ("list1", "list2", "list3") or not f.exists():
+                return self.send(404, {"error": "No such list."})
+            return self.send_download(f.read_bytes(), f"Korikath_worklist_{stem}_{lst}.csv", "text/csv; charset=utf-8")
+        try:
+            import gaps_pdf
+            result = json.loads(res.read_text(encoding="utf-8"))
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+                pdf = gaps_pdf.write_pdf(result, Path(tmp) / gaps_jobs.pdf_name(result, stem))
+                return self.send_pdf(pdf)
+        except Exception as e:
+            return self.send(500, {"error": str(e)})
+
+    def send_download(self, body, name, ctype):
+        ascii_name = name.encode("ascii", "replace").decode().replace("?", "_")
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Disposition",
+                         f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{urllib.parse.quote(name)}")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def send_pdf(self, pdf):
         body = pdf.read_bytes()
         ascii_name = pdf.name.encode("ascii", "replace").decode().replace("?", "_")
@@ -226,6 +273,14 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/api/export.pdf":
             return self.send_export()
+        if path == "/api/gaps/run":
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                request = json.loads(self.rfile.read(n).decode("utf-8")) if 0 < n < 1_000_000 else None
+            except ValueError:
+                request = None
+            stem, err = gaps_jobs.start(request)
+            return self.send(409 if err else 202, {"error": err} if err else {"started": stem})
         if path in ("/api/crawl/quick", "/api/crawl/full", "/api/crawl/usage"):
             mode = path.rsplit("/", 1)[1]
             if start_crawl(mode):
@@ -245,7 +300,7 @@ def already_running():
 def watch_idle(server):
     while True:
         time.sleep(60)
-        if time.monotonic() - last_request > IDLE_MINUTES * 60:
+        if time.monotonic() - last_request > IDLE_MINUTES * 60 and not gaps_jobs.busy():
             server.shutdown()
             return
 

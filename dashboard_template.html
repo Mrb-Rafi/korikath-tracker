@@ -332,6 +332,31 @@
   .dendro, .map { border: 1px solid var(--rule); }
   .growth .grid line, .growth .axis line, .growth .axis path, .ov-chart .axis line, .ov-chart .axis path { stroke: var(--border); }
   @media (max-width: 520px) { h1 { font-size: 26px; } .page-title { font-size: 26px; } .kpi .value { font-size: 26px; } }
+
+  /* Where to photograph (gap finder, gaps_*.py) */
+  .gf-form { display: grid; gap: 12px; }
+  .gf-form input[type=text], .gf-form input[type=number] { font: inherit; color: var(--text); background: var(--surface);
+    border: 1px solid var(--rule); padding: 6px 10px; width: 100%; min-width: 0; }
+  .gf-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  .gf-form label small { font-size: 12px; }
+  .gf-area { display: grid; grid-template-columns: 2fr 1fr 2fr 90px auto; gap: 12px; align-items: end; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  @media (max-width: 760px) { .gf-area { grid-template-columns: 1fr 1fr; } }
+  .gf-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 220px)); gap: 12px; margin-top: 10px; }
+  .gf-bar { height: 16px; border: 1px solid var(--rule); background: var(--bg); }
+  .gf-bar > div { height: 100%; width: 0; background: var(--text); transition: width .6s ease; }
+  @media (prefers-reduced-motion: reduce) { .gf-bar > div { transition: none; } }
+  .gf-barlabel { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; font-size: 14px; margin-top: 6px; }
+  .gf-barlabel span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .gf-log { font: 12.5px/1.5 ui-monospace, Consolas, monospace; background: var(--surface-2); padding: 10px 12px; max-height: 220px; overflow: auto; white-space: pre-wrap; margin: 10px 0 0; }
+  .gf-alert { border: 2px solid var(--rule); padding: 10px 12px; white-space: pre-wrap; font-size: 14px; margin-top: 10px; }
+  .gf-hero .n { font-size: clamp(56px, 9vw, 104px); font-weight: 800; line-height: .9; letter-spacing: -0.04em; }
+  .gf-hero .t { font-size: clamp(20px, 3vw, 30px); font-weight: 800; text-transform: uppercase; line-height: 1.05; letter-spacing: -0.01em; margin: 4px 0 10px; }
+  .gf-hero .lede { font-size: 17px; max-width: 62ch; margin: 0 0 14px; }
+  .gf-promise { background: var(--text); color: var(--bg); padding: 14px 16px; margin: 0 0 16px; }
+  .gf-promise .k { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  .gf-promise .b { font-size: clamp(19px, 2.4vw, 26px); font-weight: 800; line-height: 1.15; margin: 4px 0; }
+  .gf-runs { margin: 0; padding: 0; list-style: none; }
+  .gf-runs li { padding: 7px 0; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
 </style>
 </head>
 <body>
@@ -352,6 +377,7 @@
     <a href="#/reach" data-page="reach">Reach</a>
     <a href="#/uploaders" data-page="uploaders">Uploaders</a>
     <a href="#/activity" data-page="activity">Activity</a>
+    <a href="#/photograph" data-page="photograph">Where to photograph</a>
   </nav>
 
   <!-- Overview: headline numbers, removals, and how the project has grown -->
@@ -771,6 +797,51 @@
       <h2>Saved crawls <span class="count" id="savedCount"></span></h2>
       <svg class="spark" id="spark" preserveAspectRatio="none"></svg>
       <div class="scroll"><table id="historyTable"></table></div>
+    </section>
+  </div>
+
+  <!-- Where to photograph: the gap finder (gaps_*.py). Finds places near a volunteer that need a new photograph. -->
+  <div id="page-photograph" hidden>
+    <h2 class="page-title">Where to photograph</h2>
+    <p class="sub page-intro">Enter where a volunteer lives or likes to go. Reoa lists the nearby places that need a new photograph on Wikidata and English Wikipedia, most-viewed first, and makes a PDF to send them. Only reads; it never edits a wiki.</p>
+    <nav class="jump" aria-label="On this page"><a href="#/photograph/new">New search</a><a href="#/photograph/result">Result</a><a href="#/photograph/earlier">Earlier searches</a></nav>
+    <section id="sec-gf-new">
+      <h2>New search</h2>
+      <form id="gfForm" class="gf-form" autocomplete="off">
+        <label>Volunteer or search name <input type="text" id="gfName" required placeholder="e.g. Volunteer in Shantinagar and Puran Dhaka"></label>
+        <div id="gfAreas" class="gf-form"></div>
+        <div class="row"><button type="button" class="btn" id="gfAdd">Add an area</button></div>
+        <details>
+          <summary class="sub">Options</summary>
+          <div class="gf-opts">
+            <label>Rows per list <input type="number" id="gfLimit" min="5" max="500" value="50"></label>
+            <label>Walking distance, km <input type="number" id="gfWalk" min="0.1" step="0.1" value="1"></label>
+            <label>"Few photos" means under <input type="number" id="gfFew" min="1" max="20" value="3"></label>
+          </div>
+        </details>
+        <div class="row"><button class="btn primary" id="gfRun" type="submit">Find places to photograph</button>
+          <span class="sub">A new area takes a few minutes; one asked about in the last 7 days takes seconds.</span></div>
+      </form>
+      <div id="gfProgress" hidden>
+        <div id="gfBarWrap" hidden>
+          <div class="gf-bar" id="gfBar" role="progressbar" aria-label="Approximate progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="gfBarFill"></div></div>
+          <div class="gf-barlabel"><b id="gfStage">Starting</b><span id="gfPct"></span></div>
+        </div>
+        <div id="gfAlert" class="gf-alert" hidden></div>
+        <pre id="gfLog" class="gf-log" aria-live="polite"></pre>
+      </div>
+    </section>
+    <section id="sec-gf-result" hidden>
+      <h2>Result</h2>
+      <div id="gfHero" class="gf-hero"></div>
+      <div class="row" id="gfDownloads"></div>
+      <div class="tabs" role="tablist" id="gfTabs"></div>
+      <div class="scroll"><table id="gfTable"></table></div>
+      <p class="sub" id="gfMethod"></p>
+    </section>
+    <section id="sec-gf-earlier">
+      <h2>Earlier searches</h2>
+      <ul class="gf-runs" id="gfRuns"><li class="sub">None yet.</li></ul>
     </section>
   </div>
 </div>
@@ -3349,15 +3420,189 @@ async function showTopViewed(q, force) {
 }
 setupTopViewed();
 
-// ---- Pages: #/ (overview), #/collection, #/reach, #/uploaders, #/activity. A second part jumps to a section
+
+// ---- Where to photograph: the gap finder (gaps_*.py, server /api/gaps/...). A search runs in the background on the
+// server; this polls its progress, then shows the result. Starting a search clears the previous result.
+function setupGaps() {
+  const LISTS = {list1: "No photo on Wikidata", list2: "No photo on English Wikipedia", list3: "Only one or two photos"};
+  let running = false, current = null, currentList = "list1", loaded = false;
+  // Estimates rounded to two significant figures: 2,100; 780,000; 1.2 million
+  const approx = (n) => {
+    if (!n || n <= 0) return "0";
+    const p = Math.pow(10, Math.floor(Math.log10(n)) - 1), r = Math.round(n / p) * p;
+    return r >= 1e6 ? (r / 1e6).toFixed(1) + " million" : fmt(Math.round(r));
+  };
+  const perDay = (v) => v < 1 ? "under 1" : fmt(Math.round(v));
+  const elapsed = (iso) => {
+    if (!iso) return "";
+    const s = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000));
+    return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+  };
+
+  function areaRow(a = {}) {
+    const d = document.createElement("div");
+    d.className = "gf-area";
+    d.innerHTML = `
+      <label>Area name <input type="text" data-k="name" value="${esc(a.name)}" placeholder="Shantinagar, Dhaka"></label>
+      <label>Wikidata ID <small>if known</small><input type="text" data-k="qid" value="${esc(a.qid)}" placeholder="Q48732450"></label>
+      <label>Or position <small>"23.738, 90.414" or a Google Maps link</small><input type="text" data-k="coords" value="${esc(a.coords ?? (a.lat != null ? a.lat + ", " + a.lon : ""))}"></label>
+      <label>Radius, km <input type="number" data-k="radius_km" min="0.2" max="10" step="0.1" value="${esc(a.radius_km ?? 5)}"></label>
+      <button type="button" class="btn" aria-label="Remove this area">Remove</button>`;
+    d.querySelector("button").onclick = () => { if ($("gfAreas").children.length > 1) d.remove(); };
+    $("gfAreas").append(d);
+  }
+  function readForm() {
+    const areas = [...$("gfAreas").children].map((d) => {
+      const a = {};
+      d.querySelectorAll("input").forEach((i) => { const v = i.value.trim(); if (v) a[i.dataset.k] = i.dataset.k === "radius_km" ? Number(v) : v; });
+      return a;
+    }).filter((a) => a.name || a.qid || a.coords);
+    return {name: $("gfName").value.trim(), country: "Q902", upload_category: "Project Korikath", areas,
+            options: {limit: Number($("gfLimit").value) || 50, walk_km: Number($("gfWalk").value) || 1, few_photos: Number($("gfFew").value) || 3}};
+  }
+  function fillForm(r) {
+    $("gfName").value = r.name || "";
+    $("gfAreas").innerHTML = "";
+    (r.areas?.length ? r.areas : [{}]).forEach(areaRow);
+    const o = r.options || {};
+    $("gfLimit").value = o.limit ?? 50; $("gfWalk").value = o.walk_km ?? 1; $("gfFew").value = o.few_photos ?? 3;
+  }
+  const showAlert = (t) => { $("gfAlert").textContent = t; $("gfAlert").hidden = false; };
+  function setBar(frac, stage, j) {
+    const pct = Math.round(frac * 100);
+    $("gfBarFill").style.width = pct + "%";
+    $("gfBar").setAttribute("aria-valuenow", pct);
+    $("gfStage").textContent = stage || "";
+    const t = j ? elapsed(j.started) : "";
+    $("gfPct").textContent = j && j.state === "done" ? `Done in ${t}` : `About ${pct}%${t ? " · " + t : ""}`;
+  }
+  function startRunning() {
+    running = true; current = null;
+    $("sec-gf-result").hidden = true;
+    ["gfHero", "gfDownloads", "gfTabs", "gfTable"].forEach((id) => $(id).innerHTML = "");
+    $("gfMethod").textContent = "";
+    $("gfAlert").hidden = true; $("gfLog").textContent = "";
+    $("gfProgress").hidden = false; $("gfBarWrap").hidden = false;
+    setBar(0, "Starting", null);
+    $("gfRun").disabled = true;
+    document.querySelectorAll("#gfRuns button").forEach((b) => b.disabled = true);
+  }
+  async function poll() {
+    const j = await (await fetch("/api/gaps/job")).json();
+    $("gfLog").textContent = j.log.join("\n");
+    $("gfLog").scrollTop = $("gfLog").scrollHeight;
+    setBar(j.progress || 0, j.stage, j);
+    if (j.state === "running") { setTimeout(poll, 1000); return; }
+    running = false;
+    $("gfRun").disabled = false;
+    document.querySelectorAll("#gfRuns button").forEach((b) => b.disabled = false);
+    if (j.state === "area" || j.state === "error") $("gfPct").textContent = `Stopped after ${elapsed(j.started)}`;
+    if (j.state === "done") { await loadRuns(); show(j.stem); }
+    else if (j.state === "area") showAlert(j.error + "\n\nFill in the area's position above (or its Wikidata ID) and search again.");
+    else if (j.state === "error") showAlert("The search stopped: " + j.error);
+  }
+  function links(r) {
+    const out = [];
+    if (r.qid) out.push(`<a href="https://www.wikidata.org/wiki/${esc(r.qid)}" target="_blank" rel="noopener">Wikidata</a>`);
+    if (r.enwiki) out.push(`<a href="https://en.wikipedia.org/wiki/${encodeURIComponent(r.enwiki.replace(/ /g, "_"))}" target="_blank" rel="noopener">English</a>`);
+    if (r.bnwiki) out.push(`<a href="https://bn.wikipedia.org/wiki/${encodeURIComponent(r.bnwiki.replace(/ /g, "_"))}" target="_blank" rel="noopener">Bangla</a>`);
+    const cats = [r.commonscat, (current && current.request.upload_category) || "Project Korikath"].filter(Boolean).join("|");
+    out.push(`<a href="https://commons.wikimedia.org/wiki/Special:UploadWizard?categories=${encodeURIComponent(cats)}" target="_blank" rel="noopener">Upload</a>`);
+    return out.join(" · ");
+  }
+  function drawList() {
+    const rows = current.lists[currentList];
+    $("gfTabs").innerHTML = Object.entries(LISTS).map(([k, t], i) =>
+      `<button type="button" role="tab" data-k="${k}" aria-selected="${k === currentList}">${i + 1}. ${t} (${current.lists[k].length})</button>`).join("");
+    $("gfTabs").querySelectorAll("button").forEach((b) => b.onclick = () => { currentList = b.dataset.k; drawList(); });
+    delete sortState.gfTable; delete expanded.gfTable;
+    if (!rows.length) { $("gfTable").innerHTML = `<tr><td class="empty">Nothing found.</td></tr>`; return; }
+    sortTable("gfTable", [
+      {label: "Place", text: true, key: (r) => r.label || "", cell: (r) => `<strong>${esc(r.label)}</strong><div class="sub">${esc(r.what)}</div>`},
+      {label: "Views a day (approx.)", cls: "num", key: (r) => r.views_day, cell: (r) => `<strong>${perDay(r.views_day)}</strong>`},
+      {label: "Distance, km", cls: "num", key: (r) => r.dist_km ?? 0, cell: (r) => `${r.dist_km ?? ""}<div class="sub">${esc(r.area)}</div>`},
+      {label: "Open", text: true, key: (r) => r.label || "", cell: links},
+    ], rows, 50, 1);
+  }
+  async function show(stem, fill = true) {
+    const r = await fetch("/api/gaps/result?name=" + encodeURIComponent(stem));
+    if (!r.ok) return;
+    current = await r.json();
+    if (!current.impact) { showAlert("This result was made by an older version. Search again to see it here."); return; }
+    const im = current.impact, places = current.areas.map((a) => a.name).join(" and ");
+    $("gfHero").innerHTML = `
+      <div class="n">${fmt(im.subjects)}</div>
+      <div class="t">places near ${esc(places)} have no photo on Wikipedia</div>
+      <p class="lede">Their pages are opened <b>approximately ${approx(im.views_day)} times a day</b>, roughly <b>${im.views_minute} times every minute</b>, and nobody sees a photo of them.</p>
+      <div class="kpis">
+        <div class="kpi"><div class="label">Visits a year, no photo to see</div><div class="value">${approx(im.views_year)}</div><div class="sub">approximate</div></div>
+        <div class="kpi"><div class="label">Wikidata entries · English articles</div><div class="value">${fmt(im.items_without_p18)} · ${fmt(im.articles_without_photo ?? im.articles_without_lead)}</div><div class="sub">with no image, and with no photo (many places miss both)</div></div>
+        <div class="kpi"><div class="label">Within ${im.walk_km} km</div><div class="value">${fmt(im.near)}</div><div class="sub">a short walk</div></div>
+      </div>
+      <div class="gf-promise"><div class="k">If they photograph them</div>
+        <div class="b">Their photos would be seen approximately ${approx(im.views_day)} times a day: approximately ${approx(im.views_year)} times a year.</div>
+        <div>Once the photos are on these pages, they appear on almost every visit, to people in Dhaka and around the world.</div></div>`;
+    const q = "name=" + encodeURIComponent(stem);
+    $("gfDownloads").innerHTML = `<a class="btn primary" href="/api/gaps/pdf?${q}">Download PDF for the volunteer</a>` +
+      Object.keys(LISTS).map((k, i) => `<a class="btn" href="/api/gaps/csv?${q}&list=${k}">List ${i + 1} as CSV</a>`).join("");
+    drawList();
+    const radius = Math.max(...current.areas.map((a) => a.radius_km));
+    $("gfMethod").textContent = `Places with coordinates within ${radius} km of ${places}, leaving out people, events and electoral areas. ` +
+      `A place is listed when its Wikidata entry has no image and its articles have no photographs, or its English article has no photographs (logos, maps and icons don't count). ` +
+      `"Views" are average daily page views over the last 60 days of the English and Bangla Wikipedia articles with no photograph; all view figures are approximate. ` +
+      (im.p18_from_existing ? `Not listed: ${fmt(im.p18_from_existing)} more Wikidata entries have no image although their articles already have photos; an editor can use one of those. ` : "") +
+      `Made ${current.generated_at.slice(0, 10)}. A worklist, not an issued report.`;
+    $("sec-gf-result").hidden = false;
+    if (fill) fillForm(current.request);
+  }
+  async function loadRuns() {
+    const runs = await (await fetch("/api/gaps/runs")).json();
+    $("gfRuns").innerHTML = runs.map((r) => `<li><strong>${esc(r.name)}</strong>
+      <span class="sub">${esc(r.areas.join(", "))} · ${fmt(r.subjects ?? 0)} places · approx. ${approx(r.views_day ?? 0)} views a day · ${esc((r.generated_at || "").slice(0, 10))}</span>
+      <button type="button" class="btn" data-s="${esc(r.stem)}"${running ? " disabled" : ""}>Open</button></li>`).join("") || `<li class="sub">None yet.</li>`;
+    $("gfRuns").querySelectorAll("button").forEach((b) => b.onclick = () => {
+      if (running) return;
+      currentList = "list1"; show(b.dataset.s);
+      setTimeout(() => $("sec-gf-result").scrollIntoView({block: "start"}), 150);
+    });
+    return runs;
+  }
+  $("gfAdd").onclick = () => areaRow();
+  $("gfForm").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const req = readForm();
+    $("gfProgress").hidden = false;
+    if (!req.areas.length) { showAlert("Add at least one area: a name, a Wikidata ID or a position."); return; }
+    const r = await fetch("/api/gaps/run", {method: "POST", headers: {"X-Reoa": "1", "Content-Type": "application/json"}, body: JSON.stringify(req)});
+    const d = await r.json();
+    if (!r.ok) { showAlert(d.error); return; }
+    startRunning();
+    poll();
+  };
+  // Loaded the first time the page is opened (the server is only asked when someone uses it)
+  window.openGaps = async () => {
+    if (loaded) return;
+    loaded = true;
+    areaRow();
+    let runs = [];
+    try { runs = await loadRuns(); } catch (e) { showAlert("The gap finder needs the dashboard opened with the Reoa shortcut."); $("gfProgress").hidden = false; return; }
+    const j = await (await fetch("/api/gaps/job")).json();
+    if (j.state === "running") { startRunning(); poll(); }
+    else if (runs.length) show(runs[0].stem);
+  };
+}
+setupGaps();
+
+// ---- Pages: #/ (overview), #/collection, #/reach, #/uploaders, #/activity, #/photograph. A second part jumps to a section
 // (#/activity/crawls); #/uploaders?u=Name opens one uploader; #/uploaders/files?c=...&u=... a category's files;
 // #/reach/top-viewed?... the top viewed files for a query.
 // They're views of this one page, so Back works.
 const PAGE_TITLES = {home: "Overview · Reoa", collection: "Collection · Reoa",
-  reach: "Reach · Reoa", uploaders: "Uploaders · Reoa", activity: "Activity · Reoa"};
+  reach: "Reach · Reoa", uploaders: "Uploaders · Reoa", activity: "Activity · Reoa", photograph: "Where to photograph · Reoa"};
 const SECTIONS = {collection: {growth: "sec-growth", tree: "sec-tree", map: "sec-map"},
   reach: {usage: "sec-usage", "file-requests": "sec-requests", "top-viewed": "sec-top-viewed"},
-  uploaders: {files: "sec-files"}, activity: {changes: "sec-changes", "usage-changes": "sec-usage-changes", crawls: "sec-crawls"}};
+  uploaders: {files: "sec-files"}, activity: {changes: "sec-changes", "usage-changes": "sec-usage-changes", crawls: "sec-crawls"},
+  photograph: {new: "sec-gf-new", result: "sec-gf-result", earlier: "sec-gf-earlier"}};
 function route() {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
   const [page, part] = path.split("/");
@@ -3368,6 +3613,7 @@ function route() {
   document.title = PAGE_TITLES[name];
   if (name === "home") setTimeout(drawOverview, 0);
   if (name === "collection") setTimeout(startMap, 0);
+  if (name === "photograph") window.openGaps();
   const person = name === "uploaders" && !part ? params.get("u") : null;
   const target = part && SECTIONS[name] && $(SECTIONS[name][part]);
   if (name === "uploaders" && part === "files") showUserFiles(params);
