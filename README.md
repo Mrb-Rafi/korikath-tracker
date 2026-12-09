@@ -66,8 +66,8 @@ how many files it covers. Making one takes
 opened with the shortcut.
 
 The dashboard is styled Swiss Mono: black, white and greys (the inverse in dark mode), Archivo type, black
-rules instead of boxes. It has six pages, reached from the tab bar at the top: **Overview**, **Collection**, **Reach**,
-**Uploaders**, **Activity** and **Where to photograph**. The browser's Back button works between them, and each section
+rules instead of boxes. It has seven pages, reached from the tab bar at the top: **Overview**, **Collection**, **Reach**,
+**Uploaders**, **Donations**, **Activity** and **Where to photograph**. The browser's Back button works between them, and each section
 has its own address (`#/activity/crawls`, `#/reach/file-requests`, ...).
 
 - **Overview** (`#/`): how the project is doing at a glance. While a crawl runs, a line at the top shows its
@@ -163,6 +163,20 @@ has its own address (`#/activity/crawls`, `#/reach/file-requests`, ...).
     - It needs the dashboard opened with the shortcut.
 
   These statistics come from the cached uploaders and upload dates, so they need no extra requests to Commons.
+- **Donations** (`#/donations`): image donations from organisations. Each donation's media are kept under one
+  parent category inside the Korikath tree; register that category here (donor, category, optional name, date of
+  agreement and reference; notes stay in Reoa and are never printed). Its figures appear with the next dashboard
+  build and cover only the files in that category and below it:
+  - files, categories, collection size and growth, with the donation's category tree
+  - file requests and the most viewed files
+  - uses on other wikis, the wikis and the files used
+  - quality, featured and valued images
+  - the map of geocoded files and the largest files
+  - what changed in each crawl, files removed and the usage log
+
+  Uploader statistics, devices and the time from taking a photo to uploading it are left out (definition D19):
+  in a donation they describe how the media were transferred, not the collection. **Download PDF report** on a
+  donation issues the collaborator's report (`KRK-D-...`), checked and registered like every other report.
 - **Activity** (`#/activity`): what changed, and the crawls that keep the data up to date.
   - **Changes:** everything that changed with a crawl, removals first:
     - files removed (marked Deleted or Moved outside)
@@ -461,6 +475,8 @@ python install.py             recreate the shortcut and scheduled tasks (e.g. af
 python archive.py list|verify|restore|find|snapshot   the data archive (see Archive above)
 python report.py              PDF statistics report of the project, saved in your Downloads folder
 python report.py --user "Name"    PDF report of one contributor (--out FOLDER to save elsewhere)
+python report.py --donation ID    PDF report of one image donation, for the collaborator
+python donations.py              list the image donations; add|edit|remove change the register (add --donor "Org" --category "Category:...")
 python user_files.py "Category" "Name"   list the files Name uploaded to Category and below it, with the total
 python user_files.py "Category" "Name" --direct   only files directly in Category
 python user_files.py "Category"          everyone who uploaded to Category, with their counts
@@ -510,7 +526,9 @@ Copy `config.example.json` to `config.json` and fill in your own details. `confi
   command line). `gaps_finder.py` lists what each module does; `gaps_track.py` is the follow-up of earlier
   suggestions. `gaps/` holds its searches (`requests/`), results (`output/`), API cache (`cache/`), the record of
   every suggestion (`suggestions.jsonl`) and the latest follow-up (`tracking.json`)
-- `report.py`: PDF reports (project and per contributor), from the dashboard's data and the saved data files
+- `donations.py`, `donations.json`: the image donations register and each donation's figures (the Donations page).
+  `donations.json` is data, not version-controlled
+- `report.py`: PDF reports (project, per contributor and per donation), from the dashboard's data and the saved data files
 - `install.py`: creates the shortcut, its icon (`reoa.ico`, Reoa's mark; `logo.svg` is the logo) and the scheduled tasks
 - `dashboard_template.html`: dashboard page; data is embedded into `dashboard.html` at build time
 - `status.js`: live progress of a running crawl, read by the open dashboard

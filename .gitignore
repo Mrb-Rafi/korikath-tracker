@@ -37,3 +37,6 @@ published/
 validation/
 png/
 t.pdf
+
+# Image donations register: data, may hold organisations' details and notes
+donations.json

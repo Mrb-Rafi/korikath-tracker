@@ -115,12 +115,12 @@ class WordingTests(unittest.TestCase):
 
 
 class DashboardStructureTests(unittest.TestCase):
-    def test_six_pages_and_every_link_leads_somewhere(self):
+    def test_seven_pages_and_every_link_leads_somewhere(self):
         text = (BASE / "dashboard_template.html").read_text(encoding="utf-8")
         pages = re.findall(r'<div id="page-([a-z]+)"', text)
-        self.assertEqual(pages, ["home", "collection", "reach", "uploaders", "activity", "photograph"])
+        self.assertEqual(pages, ["home", "collection", "reach", "uploaders", "donations", "activity", "photograph"])
         sections = {"collection": {"growth", "tree", "map"}, "reach": {"usage", "file-requests", "top-viewed"},
-                    "uploaders": {"files"}, "activity": {"changes", "usage-changes", "crawls"},
+                    "uploaders": {"files"}, "donations": {"all", "register"}, "activity": {"changes", "usage-changes", "crawls"},
                     "photograph": {"new", "result", "earlier", "impact"}}
         for page, parts in sections.items():
             for part in parts:
@@ -132,7 +132,8 @@ class DashboardStructureTests(unittest.TestCase):
             self.assertIn(page, sections, f"link to unknown page #/{page}")
             if part:
                 self.assertIn(part, sections[page], f"link to unknown section #/{page}/{part}")
-        for sid in ("sec-growth", "sec-tree", "sec-map", "sec-usage", "sec-requests", "sec-top-viewed", "sec-files", "sec-changes",
+        for sid in ("sec-growth", "sec-tree", "sec-map", "sec-usage", "sec-requests", "sec-top-viewed", "sec-files", "sec-dn-all",
+                    "sec-dn-register", "sec-changes",
                     "sec-usage-changes", "sec-crawls", "sec-gf-new", "sec-gf-result", "sec-gf-earlier", "sec-gf-impact"):
             self.assertTrue(f'id="{sid}"' in text, f"no element {sid}")
 
@@ -142,7 +143,8 @@ class ExportTests(unittest.TestCase):
 
     def test_every_search_box_has_downloads(self):
         text = (BASE / "dashboard_template.html").read_text(encoding="utf-8")
-        for key in ("categories", "devices", "uploaders", "ufFiles", "ufUploaders", "topViewed"):
+        for key in ("categories", "devices", "uploaders", "ufFiles", "ufUploaders", "topViewed", "donations", "dnTop",
+                    "dnRemoved", "dnUsageLog"):
             self.assertIn(f"EXPORTS.{key} = ", text, f"no download for {key}")
         for key in ("categories", "devices", "uploaders"):
             self.assertIn(f'data-export="{key}"', text)

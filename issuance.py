@@ -49,9 +49,10 @@ def figures_fingerprint(D):
 
 
 def report_id(kind, generated, core):
-    """KRK-P-20261105-0731Z-3fa91c2e: kind (P project, C contributor), UTC time, first 8 hex of the fingerprint of
-    the report's core manifest (its inputs, figures, checks and versions)."""
-    return f"KRK-{'C' if kind == 'contributor' else 'P'}-{generated:%Y%m%d-%H%MZ}-{sha256(canonical(core))[:8]}"
+    """KRK-P-20261105-0731Z-3fa91c2e: kind (P project, C contributor, D donation), UTC time, first 8 hex of the
+    fingerprint of the report's core manifest (its inputs, figures, checks and versions)."""
+    letter = {"contributor": "C", "donation": "D"}.get(kind, "P")
+    return f"KRK-{letter}-{generated:%Y%m%d-%H%MZ}-{sha256(canonical(core))[:8]}"
 
 
 def lines():

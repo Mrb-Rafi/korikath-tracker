@@ -22,6 +22,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
+import donations  # noqa: E402
 import exports  # noqa: E402
 import gaps_jobs  # noqa: E402
 import report  # noqa: E402
@@ -30,6 +31,7 @@ import tracker  # noqa: E402
 import user_files  # noqa: E402
 
 PORT = 8777
+DONATIONS_LOCK = threading.Lock()  # one change of the donations register at a time
 URL = f"http://127.0.0.1:{PORT}/"
 IDLE_MINUTES = 30
 TASK_PREFIX = "Reoa"
@@ -143,13 +145,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404, {"error": "not found"})
 
     def send_report(self):
-        """Make a PDF report (?user=Name for one contributor) and send it as a download. It is made in
-        a temporary folder and nothing is kept here."""
+        """Make a PDF report (?user=Name for one contributor, ?donation=ID for one image donation) and send it as a
+        download. It is made in a temporary folder and nothing is kept here."""
         query = urllib.parse.parse_qs(self.path.partition("?")[2])
         user = (query.get("user") or [None])[0]
+        donation = (query.get("donation") or [None])[0]
         try:
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-                pdf = report.make_report(user, tmp)
+                pdf = report.make_report(user, tmp, donation=donation)
                 body = pdf.read_bytes()
         except KeyError as e:
             return self.send(404, {"error": str(e.args[0])})
@@ -266,6 +269,38 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             return self.send(500, {"error": str(e)})
 
+    def change_donations(self):
+        """Add, change or remove an image donation (donations.py). Body: JSON {action: add|edit|remove, id, fields}.
+        The register's new state is archived and the dashboard rebuilt, so the page can reload to show it."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(n).decode("utf-8")) if 0 < n < 100_000 else {}
+        except ValueError:
+            body = {}
+        action, fields = body.get("action"), body.get("fields") or {}
+        try:
+            with DONATIONS_LOCK:
+                if action == "add":
+                    d = donations.add(fields)
+                elif action == "edit":
+                    d = donations.edit(body.get("id"), fields)
+                elif action == "remove":
+                    donations.remove(body.get("id"))
+                    d = None
+                else:
+                    return self.send(400, {"error": "Unknown action."})
+                import archive
+                archive.safe_record("donations-register", extra={"action": action, "donation": (d or {}).get("id") or body.get("id")})
+                built = tracker.build_dashboard()
+        except ValueError as e:
+            return self.send(400, {"error": str(e)})
+        except KeyError as e:
+            return self.send(404, {"error": str(e.args[0])})
+        except Exception as e:
+            return self.send(500, {"error": f"{type(e).__name__}: {e}"})
+        self.send(200, json.dumps({"donation": d, "built": built}, ensure_ascii=False).encode("utf-8"),
+                  "application/json; charset=utf-8")
+
     def do_POST(self):
         global last_request
         last_request = time.monotonic()
@@ -284,6 +319,8 @@ class Handler(BaseHTTPRequestHandler):
                 request = None
             stem, err = gaps_jobs.start(request)
             return self.send(409 if err else 202, {"error": err} if err else {"started": stem})
+        if path == "/api/donations":
+            return self.change_donations()
         if path == "/api/gaps/track":
             err = gaps_jobs.start_track()
             return self.send(409 if err else 202, {"error": err} if err else {"started": True})

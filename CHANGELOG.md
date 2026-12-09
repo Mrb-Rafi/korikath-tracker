@@ -3,6 +3,33 @@
 Every version of Reoa's code (tool version) and of what it counts (method version). Each entry says which
 figures a change affects. Versions are recorded in every data file's metadata, every run record and every report.
 
+## Tool 2.9.0 · Method M3 · 2026-12-09
+
+- **Image donations** (new **Donations** page, `#/donations`): organisations' image donations, each kept under one
+  parent category inside the Korikath tree.
+  - **Register a donation** on the page (or `python donations.py add`): donor, parent category, and optionally its
+    name, date of agreement, reference and notes. Notes stay in Reoa and are never printed. The register is
+    `donations.json`, fingerprinted and archived like other data files.
+  - **Each donation's figures** are Reoa's existing figures, limited to the files in its category and below it:
+    - files, categories, size and growth
+    - file requests and top files
+    - on-wiki usage
+    - quality, featured and valued images
+    - the map and largest files
+    - each crawl's changes, removed files and the usage log
+  - **Left out:** uploader statistics, devices and the time from taking a photo to uploading it. In a donation they
+    describe how the media were transferred, not the collection.
+  - **Donation reports:** **Download PDF report** on a donation, or `python report.py --donation ID`, issues a
+    report for the collaborator with ID `KRK-D-...`. It is validated, registered and archived like project and
+    contributor reports.
+- **Method M3** adds definition **D19** (a donation's files) and limitation **L18**:
+  - donations are defined by category
+  - changes are matched by category
+  - usage changes are matched by the file's current name
+
+No existing figure changed: a donation's figures are the project's own, computed on part of the tree. Treating
+the whole project as one donation reproduces every project figure (tested).
+
 ## Tool 2.8.0 · Method M2 · 2026-12-04
 
 - **What the gap finder has added** (Where to photograph → What it has added, `#/photograph/impact`): a follow-up

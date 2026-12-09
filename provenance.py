@@ -57,6 +57,8 @@ DATASETS = [
      "File requests per file per month, and per day for the project."),
     ("languages.json", "languages", f"{COMMONS_API}: meta=languageinfo", "Language names, for readable wiki names."),
     ("removed_files.csv", "removed_files", "Saved crawl reports", "Every file that has ever left the project tree."),
+    ("donations.json", "donations", "Entered in Reoa by the project (donations.py, the dashboard's Donations page)",
+     "The register of image donations: each donor and the category its media are kept under."),
 ]
 
 
@@ -208,7 +210,7 @@ def write_sidecars(changed, run, extra_notes=()):
             if snap_name != latest_name:
                 as_of, coverage, notes = describe(path, name, snapshot, snap_name)
         based = name not in ("snapshot", "crawl_report", "history", "usage_history", "assessment_history", "languages",
-                             "removed_files", "usage_log")
+                             "removed_files", "usage_log", "donations")
         meta = {
             "dataset": name, "file": path.relative_to(BASE).as_posix(), "description": desc, "source": source,
             "schema_version": version.SCHEMA_VERSIONS.get(name), **version.build_info(),

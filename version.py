@@ -16,14 +16,14 @@ from pathlib import Path
 
 import methodology
 
-TOOL_VERSION = "2.8.0"
+TOOL_VERSION = "2.9.0"
 BASE = Path(__file__).resolve().parent
 
 # Format version of each data file (bumped when its structure changes).
 SCHEMA_VERSIONS = {
     "snapshot": 2, "crawl_report": 2, "history": 2, "uploads": 1, "mediatypes": 1, "usage": 1, "usage_history": 1,
     "usage_log": 2, "usage_current": 1, "assessments": 1, "assessment_history": 1, "geo": 1, "exif": 1, "views": 1,
-    "languages": 1, "removed_files": 2,
+    "languages": 1, "removed_files": 2, "donations": 1,
 }
 
 

@@ -1062,9 +1062,10 @@ def check_assessments(api, files, full, crawl_taken_at, progress=None):
           + (f"; {len(promoted)} promoted, {len(removed)} removed since last check" if prev else " (first check)"))
 
 
-def assessment_summary(snapshot, uploads):
-    """Totals, promotions per month (UTC), per-contributor counts and recent changes."""
-    a = load_json(ASSESS_FILE)
+def assessment_summary(snapshot, uploads, a=None, history=None):
+    """Totals, promotions per month (UTC), per-contributor counts and recent changes. `a` and `history` are
+    assessments.json.gz and assessment_history.json if already loaded."""
+    a = load_json(ASSESS_FILE) if a is None else a
     if not a:
         return None
     files = snapshot["files"]
@@ -1085,7 +1086,7 @@ def assessment_summary(snapshot, uploads):
             if u:
                 counts = by_user.setdefault(u, {})
                 counts[kind] = counts.get(kind, 0) + 1
-    history = load_json(ASSESS_HISTORY, [])
+    history = load_json(ASSESS_HISTORY, []) if history is None else history
     any_cat = set().union(*[set(status.get(k, {})) for k in ASSESS_CATS])
     return {"checked_at": a["checked_at"], "total_files": len(files),
             "counts": {k: len(v) for k, v in status.items()},
@@ -1362,10 +1363,12 @@ def views_cutoff(counted_through):
     return f"{prev:%Y-%m}" if prev.isoformat() >= VIEWS_FROM[:4] + "-" + VIEWS_FROM[4:6] + "-01" else None
 
 
-def views_summary(snapshot, uploads):
+def views_summary(snapshot, uploads, data=None, cutoff=...):
     """All-time and monthly totals (all and human), daily totals, and the most viewed files, categories
-    and contributors, for the files now in the project."""
-    data = load_json(VIEWS_FILE)
+    and contributors, for the files now in the project. `data` is views.json.gz if already loaded; `cutoff` the
+    project's common cutoff, given when `snapshot` is only part of the project (a donation), so its totals stop
+    where the project's do."""
+    data = load_json(VIEWS_FILE) if data is None else data
     if not data or not data.get("files"):
         return None
     files, vf = snapshot["files"], data["files"]
@@ -1373,7 +1376,8 @@ def views_summary(snapshot, uploads):
     # Totals run to one common cutoff: the last complete month that every counted file has been counted through
     # (the daily updates reach different files on different days). Months after it are partial and are shown
     # apart, never added to the totals (methodology: VIEWS_TOTALS).
-    cutoff = views_cutoff([vf[pid][1] for pid in have])
+    if cutoff is ...:
+        cutoff = views_cutoff([vf[pid][1] for pid in have])
     in_total = (lambda m: m <= cutoff) if cutoff else (lambda m: False)
     per_file = {pid: [sum(v[0] for m, v in vf[pid][2].items() if in_total(m)),
                       sum(v[1] for m, v in vf[pid][2].items() if in_total(m))] for pid in have}
@@ -1817,6 +1821,15 @@ def build_payload(write=True):
             provenance.refresh_if_stale([REMOVED_CSV] + list(provenance.data_files()), "dashboard build")
         except Exception as e:  # noqa: BLE001
             print(f"WARNING: could not update removed_files.csv metadata: {e}", file=sys.stderr)
+    views_data = load_json(VIEWS_FILE) if full_snapshot else None
+    views = views_summary(full_snapshot, uploads, views_data) if full_snapshot else None
+    try:  # image donations: the project's figures limited to each donation's category (donations.py)
+        import donations
+        donated = donations.payload(full_snapshot, uploads, usage_raw, (views or {}).get("cutoff_month"),
+                                    (removed_columns, removed_rows, removed_found), views_data) if full_snapshot else {"items": []}
+    except Exception as e:  # noqa: BLE001  a problem here must not stop the dashboard
+        print(f"WARNING: could not compute the donations' figures: {type(e).__name__}: {e}", file=sys.stderr)
+        donated = {"items": [], "error": f"{type(e).__name__}: {e}"}
     sizes = {p.name: p.stat().st_size for p in SNAPSHOT_DIR.glob("*.json.gz")}
     for h in history:
         h["size"] = sizes.get(h.get("snapshot"))  # None if that snapshot was deleted
@@ -1824,7 +1837,7 @@ def build_payload(write=True):
                "snapshot_file": snap_path.name if snap_path else None, "growth": growth, "usage": usage, "contributors": contributors, "media": media,
                "assessments": assessments, "languages": load_json(LANGS_FILE, {}), "places": places,
                "removed_files": {"columns": removed_columns, "rows": removed_rows, "found": removed_found},
-               "views": views_summary(full_snapshot, uploads) if full_snapshot else None,
+               "views": views, "donations": donated,
                "data_status": data_status_rows(full_snapshot, snap_path),
                "build": build_info_safe(),
                "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}

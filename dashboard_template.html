@@ -333,6 +333,22 @@
   .growth .grid line, .growth .axis line, .growth .axis path, .ov-chart .axis line, .ov-chart .axis path { stroke: var(--border); }
   @media (max-width: 520px) { h1 { font-size: 26px; } .page-title { font-size: 26px; } .kpi .value { font-size: 26px; } }
 
+  /* Donations (donations.py) */
+  .dn-form input[type=text], .dn-form input[type=date], .dn-form textarea { font: inherit; color: var(--text); background: var(--surface);
+    border: 1px solid var(--rule); padding: 6px 10px; width: 100%; min-width: 0; }
+  .dn-form input[type=date] { width: auto; }
+  .dn-form label small { font-size: 12px; }
+  .dn-form .full, .dn-form .dn-actions { flex: 1 1 100%; }
+  .dn-form textarea { resize: vertical; }
+  .dn-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .dn-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 0 0 6px; }
+  .dn-head .dn-actions { margin-left: auto; }
+  .dn-meta { margin: 0 0 16px; }
+  .dn-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 8px 28px; }
+  .dn-cols > div { min-width: 0; }
+  .dn-tree td:first-child { white-space: normal; }
+  #dnDetail .map { height: 440px; }
+
   /* Where to photograph (gap finder, gaps_*.py) */
   .gf-form { display: grid; gap: 12px; }
   .gf-form input[type=text], .gf-form input[type=number] { font: inherit; color: var(--text); background: var(--surface);
@@ -376,6 +392,7 @@
     <a href="#/collection" data-page="collection">Collection</a>
     <a href="#/reach" data-page="reach">Reach</a>
     <a href="#/uploaders" data-page="uploaders">Uploaders</a>
+    <a href="#/donations" data-page="donations">Donations</a>
     <a href="#/activity" data-page="activity">Activity</a>
     <a href="#/photograph" data-page="photograph">Where to photograph</a>
   </nav>
@@ -401,6 +418,7 @@
         <li><a href="#/activity/changes">Changes</a> <span id="ncChanges"></span></li>
         <li><a href="#/activity/crawls">Crawls</a> <span id="ncCrawls"></span></li>
         <li><a href="#/collection/map">Places &amp; devices</a> <span id="ncPlaces"></span></li>
+        <li><a href="#/donations">Donations</a> <span id="ncDonations"></span></li>
       </ul>
     </section>
   </div>
@@ -737,6 +755,55 @@
     <div id="ufResult" aria-live="polite"></div>
   </div>
 
+  <!-- Donations: media given by organisations, each kept under its own category in the tree (donations.py) -->
+  <div id="page-donations" hidden>
+    <h2 class="page-title">Donations</h2>
+    <p class="sub page-intro">Media that organisations have given to Project Korikath. Each donation is kept under its own
+      category inside the project's tree, and its figures are the project's, limited to the files anywhere below that
+      category (definition D19), so they need no extra requests to Commons. Uploaders, devices and the time from taking a
+      photo to uploading it are left out: in a donation they describe how the media were transferred, not the collection.</p>
+    <nav class="jump" aria-label="On this page"><a href="#/donations/all">All donations</a><a href="#/donations/register">Register a donation</a></nav>
+    <section id="sec-dn-all">
+      <h2>All donations <span class="count" id="dnCount"></span></h2>
+      <div id="dnEmpty"></div>
+      <div class="row" id="dnTools"><span data-export="donations"></span></div>
+      <div class="scroll"><table id="dnTable"></table></div>
+    </section>
+    <div id="dnDetail"></div>
+    <section id="sec-dn-register">
+      <h2 id="dnFormTitle">Register a donation</h2>
+      <p class="sub" style="margin:-6px 0 12px">Put all the donation's media under one parent category inside
+        Category:Project Korikath, then register that category here. Its figures appear with the next dashboard build; a
+        category added to Commons after the latest crawl is counted from the next crawl.</p>
+      <form id="dnForm" class="uf-form dn-form">
+        <label class="grow">Donor (organisation)
+          <input type="text" id="dnDonor" maxlength="200" required autocomplete="off">
+        </label>
+        <label class="grow">Parent category
+          <input type="search" id="dnCat" list="dnCats" maxlength="255" required autocomplete="off" placeholder="e.g. Media donated by …">
+        </label>
+        <datalist id="dnCats"></datalist>
+        <label class="grow">Name of the donation <small>(optional)</small>
+          <input type="text" id="dnTitle" maxlength="200" autocomplete="off">
+        </label>
+        <label>Date of the agreement <small>(optional)</small>
+          <input type="date" id="dnAgreed">
+        </label>
+        <label class="grow">Agreement reference <small>(optional)</small>
+          <input type="text" id="dnRef" maxlength="200" autocomplete="off">
+        </label>
+        <label class="full">Notes <small>(for the project only; never printed in a report)</small>
+          <textarea id="dnNotes" rows="3" maxlength="4000"></textarea>
+        </label>
+        <div class="dn-actions">
+          <button type="submit" class="btn primary" id="dnSave">Register the donation</button>
+          <button type="button" class="btn" id="dnCancel" hidden>Cancel</button>
+          <span class="sub" id="dnMsg" aria-live="polite"></span>
+        </div>
+      </form>
+    </section>
+  </div>
+
   <!-- Activity: what changed, and keeping the data up to date -->
   <div id="page-activity" hidden>
     <h2 class="page-title">Activity</h2>
@@ -942,6 +1009,7 @@ function render() {
   renderContributors(DATA.contributors, snap);
   renderPlaces(DATA.places);
   renderViews(DATA.views);
+  renderDonations();
 
   const sel = $("runSel");
   sel.innerHTML = reports.length
@@ -3003,7 +3071,7 @@ async function loadSchedule() {
   }
 }
 // ---- PDF reports, made by the local server (report.py). Any button with data-report: "" is the
-// whole project, a name is that uploader.
+// whole project, a name is that uploader; with data-report-kind="donation", the value is a donation's ID.
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-report]");
   if (!b) return;
@@ -3017,8 +3085,8 @@ document.addEventListener("click", async (e) => {
   b.textContent = "Making the PDF…";
   msg.textContent = "";
   try {
-    const user = b.dataset.report;
-    const r = await fetch("/api/report.pdf" + (user ? "?user=" + encodeURIComponent(user) : ""));
+    const user = b.dataset.report, kind = b.dataset.reportKind === "donation" ? "donation" : "user";
+    const r = await fetch("/api/report.pdf" + (user ? `?${kind}=` + encodeURIComponent(user) : ""));
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "server answered " + r.status);
     const cd = r.headers.get("Content-Disposition") || "";
     const m = cd.match(/filename\*=UTF-8''([^;]+)/);
@@ -3686,11 +3754,394 @@ setupGaps();
 // (#/activity/crawls); #/uploaders?u=Name opens one uploader; #/uploaders/files?c=...&u=... a category's files;
 // #/reach/top-viewed?... the top viewed files for a query.
 // They're views of this one page, so Back works.
+// ---- Donations (donations.py): media given by organisations, each kept under its own category inside the tree.
+// A donation's figures are the project's, limited to the files below that category; no uploaders, devices or
+// take-to-upload gaps. DATA.donations.items: one per donation, with snapshot, growth, media, usage, assessments,
+// views, places and activity in the same shapes as the project's.
+let showDonation = () => {};
+function renderDonations() {
+  const DN = (DATA && DATA.donations) || {items: []};
+  const items = DN.items || [];
+  const projectTotal = DATA && DATA.snapshot ? DATA.snapshot.total_files : 0;
+  const pct = (a, b) => b ? (100 * a / b).toFixed(a / b < 0.01 ? 2 : 1) + "%" : "—";
+  const bar = (a, b) => `<div class="bar"><span style="width:${b ? Math.max(100 * a / b, 0.5) : 0}%"></span></div>`;
+  const cats = DATA && DATA.snapshot ? Object.values(DATA.snapshot.categories).sort((a, b) => b.total - a.total) : [];
+  $("dnCats").innerHTML = cats.map(c => `<option value="${esc(short(c.title))}">${fmt(c.total)} files</option>`).join("");
+  const found = items.filter(d => d.found);
+  $("ncDonations").textContent = items.length
+    ? `${fmt(items.length)} ${items.length === 1 ? "donation" : "donations"} · ${fmt(found.reduce((n, d) => n + d.snapshot.total_files, 0))} files`
+    : "None registered yet.";
+  $("dnCount").textContent = fmt(items.length);
+  $("dnEmpty").innerHTML = (DN.error ? `<div class="notice">The donations' figures couldn't be worked out: ${esc(DN.error)}</div>` : "")
+    + (items.length ? "" : `<div class="notice">No donations registered yet. <a href="#/donations/register">Register one</a> once its media are under their own category in the tree.</div>`);
+  $("dnTools").hidden = $("dnTable").parentElement.hidden = !items.length;
+  // "2026-09" -> "Sep 2026", read from the text itself (a Date would shift with the PC's time zone).
+  const monthLabel = (m) => m ? `${"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}` : "—";
+
+  const files = (d) => d.found ? d.snapshot.total_files : -1;
+  const used = (d) => d.usage ? d.usage.all.files_used : -1;
+  const requests = (d) => d.views ? d.views.all : -1;
+  const assessed = (d) => d.assessments ? d.assessments.any : -1;
+  sortTable("dnTable", [
+    {label: "Donor", text: true, key: d => d.donor.toLowerCase(), csv: d => d.donor,
+     cell: d => `<a href="#/donations?d=${encodeURIComponent(d.id)}">${esc(d.donor)}</a>${d.title ? `<div class="sub">${esc(d.title)}</div>` : ""}`},
+    {label: "Category", text: true, key: d => short(d.category).toLowerCase(), csv: d => d.category,
+     cell: d => link(d.category, short(d.category)) + (d.found ? "" : ` <span class="badge moved_out">not in the tree</span>`)},
+    {label: "Agreement", key: d => d.agreed || "", csv: d => d.agreed || "", cell: d => d.agreed ? dayOnly(d.agreed) : "—"},
+    {label: "Files", cls: "num", key: files, csv: d => d.found ? files(d) : "", cell: d => d.found ? fmt(files(d)) : "—"},
+    {label: "Share of the project", cls: "barcell", key: files, noExport: true,
+     cell: d => d.found ? `<span class="pct">${pct(files(d), projectTotal)}</span>${bar(files(d), projectTotal)}` : ""},
+    {label: "Used on other wikis", cls: "num", key: used, csv: d => used(d) >= 0 ? used(d) : "", cell: d => used(d) >= 0 ? fmt(used(d)) : "—"},
+    {label: "File requests", cls: "num", key: requests, csv: d => requests(d) >= 0 ? requests(d) : "", cell: d => requests(d) >= 0 ? fmt(requests(d)) : "—"},
+    {label: "Quality, featured or valued", cls: "num", key: assessed, csv: d => assessed(d) >= 0 ? assessed(d) : "", cell: d => assessed(d) >= 0 ? fmt(assessed(d)) : "—"},
+  ], items, 50, 3);
+  EXPORTS.donations = () => ({title: "Korikath image donations", file: "donations", filters: [["Donations", "all registered"]],
+    notes: DATA.views && DATA.views.cutoff_month ? [`File requests: complete months to ${DATA.views.cutoff_month}, as for the project.`] : [],
+    ...tableExport("dnTable")});
+
+  const toDate = (m) => new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 1);
+  // [[YYYY-MM, n]] -> chart points for every month from the first to the last (months with nothing are 0)
+  const monthPoints = (pairs) => {
+    if (!pairs.length) return [];
+    const by = Object.fromEntries(pairs), out = [];
+    let [y, m] = pairs[0][0].split("-").map(Number);
+    const [y1, m1] = pairs[pairs.length - 1][0].split("-").map(Number);
+    for (; y < y1 || (y === y1 && m <= m1); m === 12 ? (y++, m = 1) : m++) {
+      const k = `${y}-${String(m).padStart(2, "0")}`;
+      out.push({date: toDate(k), v: by[k] || 0});
+    }
+    return out;
+  };
+  const running = (pts) => { let t = 0; return pts.map(p => ({date: p.date, v: (t += p.v)})); };
+  const draws = [];
+
+  function form(d) {
+    $("dnFormTitle").textContent = d ? `Change the donation: ${d.donor}` : "Register a donation";
+    $("dnSave").textContent = d ? "Save the changes" : "Register the donation";
+    $("dnCancel").hidden = !d;
+    $("dnForm").dataset.id = d ? d.id : "";
+    $("dnDonor").value = d ? d.donor : "";
+    $("dnCat").value = d ? short(d.category) : "";
+    $("dnTitle").value = d ? d.title || "" : "";
+    $("dnAgreed").value = d ? d.agreed || "" : "";
+    $("dnRef").value = d ? d.reference || "" : "";
+    $("dnNotes").value = d ? d.notes || "" : "";
+    $("dnMsg").textContent = "";
+  }
+  async function change(body, done, msg = $("dnMsg")) {
+    if (!SERVED) {
+      msg.textContent = "Open the dashboard with the Reoa shortcut to change the register (or use python donations.py).";
+      return false;
+    }
+    msg.textContent = "Saving and rebuilding the dashboard (about 20 seconds)…";
+    try {
+      const r = await fetch("/api/donations", {method: "POST", headers: {"X-Reoa": "1", "Content-Type": "application/json"},
+        body: JSON.stringify(body)});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "server answered " + r.status);
+      done(j);
+      location.reload();
+      return true;
+    } catch (err) {
+      msg.textContent = err instanceof TypeError ? "Couldn't reach Reoa. Close this tab and open the Reoa shortcut again."
+        : "Not saved: " + err.message;
+      return false;
+    }
+  }
+  $("dnForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const id = $("dnForm").dataset.id;
+    const fields = {donor: $("dnDonor").value, category: $("dnCat").value, title: $("dnTitle").value,
+      agreed: $("dnAgreed").value, reference: $("dnRef").value, notes: $("dnNotes").value};
+    $("dnSave").disabled = true;
+    await change(id ? {action: "edit", id, fields} : {action: "add", fields},
+      (j) => { location.hash = "#/donations?d=" + encodeURIComponent((j.donation || {}).id || id); });
+    $("dnSave").disabled = false;
+  };
+  $("dnCancel").onclick = () => form(null);
+
+  showDonation = (id) => {
+    const d = items.find(x => x.id === id);
+    draws.length = 0;
+    if (!d) {
+      $("dnDetail").innerHTML = id ? `<div class="notice">No donation with the ID ${esc(id)}.</div>` : "";
+      return null;
+    }
+    const head = `<h2 class="part-title" id="dnTop">${esc(d.donor)}</h2>
+      <div class="dn-head">${d.title ? `<span>${esc(d.title)}</span>` : ""}
+        <span class="sub">Category ${link(d.category, short(d.category))}${d.agreed ? ` · agreement of ${dayOnly(d.agreed)}` : ""}${d.reference ? ` · ${esc(d.reference)}` : ""}</span>
+        <span class="dn-actions">
+          ${d.found ? `<span class="report-dl"><button type="button" class="btn" data-report="${esc(d.id)}" data-report-kind="donation">Download the donation's PDF report</button>
+            <span class="sub report-msg" aria-live="polite"></span></span>` : ""}
+          <button type="button" class="btn" id="dnEdit">Change</button>
+          <button type="button" class="btn" id="dnRemove">Remove</button>
+          <span class="sub" id="dnHeadMsg" aria-live="polite"></span>
+        </span></div>
+      ${d.notes ? `<p class="sub dn-meta">Notes: ${esc(d.notes)}</p>` : ""}`;
+    if (!d.found) {
+      $("dnDetail").innerHTML = head + `<div class="notice">${esc(d.category)} isn't in the project's tree as of the latest crawl
+        (${esc(when(DATA.snapshot && DATA.snapshot.taken_at))}). Put the category inside Category:Project Korikath; the figures
+        appear after the next crawl.</div>`;
+    } else {
+      const S = d.snapshot, total = S.total_files, M = d.media, U = d.usage, A = d.assessments, V = d.views, P = d.places;
+      const mp = A && A.days ? mainPageSummary(A) : null;
+      const nonImage = M ? M.audio + M.video + M.document + M.other : 0;
+      const cutoff = V && V.cutoff_month;
+      const kpis = [
+        kpi("Files in the donation", fmt(total), null, false, `${pct(total, projectTotal)} of the project's ${fmt(projectTotal)}`),
+        kpi("Categories", fmt(S.total_categories), null, false, "its category and those below it"),
+        M ? kpi("Non-image files", fmt(nonImage), null, false, ["audio", "video", "document", "other"].filter(k => M[k]).map(k => `${fmt(M[k])} ${k}`).join(" · ") || null) : "",
+        d.uploaded ? kpi("Uploaded", d.uploaded[0].slice(0, 4) === d.uploaded[1].slice(0, 4) ? d.uploaded[0].slice(0, 4)
+          : `${d.uploaded[0].slice(0, 4)}–${d.uploaded[1].slice(0, 4)}`, null, false, `${dayOnly(d.uploaded[0])} to ${dayOnly(d.uploaded[1])}`) : "",
+        A ? kpi("Quality · Featured · Valued", `<span class="trio"><span>${fmt(A.counts.qi || 0)}<small>quality</small></span><span>${fmt(A.counts.fp || 0)}<small>featured</small></span><span>${fmt(A.counts.vi || 0)}<small>valued</small></span></span>`) : "",
+        mp ? kpi("Times on a main page", fmt(mp.times), null, false, mp.files ? `${fmt(mp.files)} files on ${fmt(mp.wikis)} wikis` : null) : "",
+        V ? kpi("File requests", fmt(V.all), null, false, `${fmt(V.human)} not flagged as automated · ${cutoff ? `Jan 2015 – ${monthLabel(cutoff)}` : "no complete month yet"}`) : "",
+        U ? kpi("Files used on other wikis", fmt(U.all.files_used), null, false, `${pct(U.all.files_used, total)} of the donation's files`) : "",
+        U ? kpi("Pages using the files", fmt(U.all.pages), null, false, `on ${fmt(U.all.wikis)} wikis · ${fmt(U.all.usages)} uses`) : "",
+        P ? kpi("Geocoded files", fmt(P.geocoded), null, false, `${pct(P.geocoded, total)} of the donation's files`) : "",
+        P && P.size ? kpi("Collection size", nbytesJs(P.size.total), null, false, `${fmt(P.size.files)} files`) : "",
+      ].join("");
+      const crawls = d.activity.crawls, changed = crawls.filter(c => c.changes);
+      $("dnDetail").innerHTML = head + `
+        <p class="sub dn-meta">As of the latest crawl, ${esc(when(S.taken_at))}. Every figure is the project's, limited to the
+          ${fmt(total)} files anywhere below the donation's category; a file in several of its categories counts once.</p>
+        <div class="kpis">${kpis}</div>
+        <section><h2>Files over time</h2>
+          <div class="row"><div class="seg" role="radiogroup" aria-label="Chart view" id="dnGrowthSeg">
+            <button type="button" data-view="total" aria-pressed="true">Total files</button>
+            <button type="button" data-view="monthly" aria-pressed="false">Uploads per month</button></div>
+            <span class="growth-readout" id="dnGrowthReadout" aria-live="polite"></span></div>
+          <div id="dnGrowth" class="growth"></div>
+          ${d.growth && d.growth.unknown ? `<p class="sub">${fmt(d.growth.unknown)} files without a known upload date are left out.</p>` : ""}
+        </section>
+        ${V ? `<section><h2>File requests</h2>
+          <p class="sub" style="margin:-6px 0 10px">How often the donation's files were loaded (in articles, on Commons, elsewhere;
+            thumbnails included), complete months to ${esc(monthLabel(cutoff))}, the same cutoff as the project's totals.
+            ${fmt(V.with_history)} of ${fmt(V.files)} files counted.</p>
+          <div class="row"><span class="growth-readout" id="dnViewsReadout" aria-live="polite"></span></div>
+          <div id="dnViews" class="growth"></div>
+          <h3>Most requested files</h3><div class="row"><span data-export="dnTop"></span></div>
+          <div class="scroll"><table id="dnTopFiles"></table></div></section>` : ""}
+        ${U ? `<section><h2>On-wiki usage</h2>
+          <p class="sub" style="margin:-6px 0 10px">Pages on other Wikimedia wikis (not Commons) showing the donation's files,
+            from the usage check of ${esc(when(U.checked_at))}. ${fmt(U.content.files_used)} files are used in articles and other content pages.</p>
+          <div class="dn-cols"><div><h3>Wikis</h3><div class="scroll"><table id="dnWikis"></table></div></div>
+            <div><h3>Most used files</h3><div class="scroll"><table id="dnUsedFiles"></table></div></div></div>
+          ${U.all.by_category.length > 1 ? `<h3>Categories</h3><div class="scroll"><table id="dnUsedCats"></table></div>` : ""}</section>` : ""}
+        ${A ? `<section><h2>Quality, featured and valued</h2>${dnAssessed(A, mp)}</section>` : ""}
+        <section><h2>Category tree</h2>
+          <p class="sub" style="margin:-6px 0 10px">The donation's category and the ${fmt(S.total_categories - 1)} below it.</p>
+          <div class="scroll"><table id="dnTree" class="dn-tree"></table></div></section>
+        ${P ? `<section><h2>Map and size</h2>
+          <p class="sub" style="margin:-6px 0 10px">${fmt(P.geocoded)} files have a camera location on Commons${P.gps_only ? `; ${fmt(P.gps_only)} more have a GPS position in their metadata but none on Commons yet` : ""}.</p>
+          ${P.geocoded ? `<button type="button" class="btn" id="dnMapBtn">Show the map</button><div id="dnMap" class="map" hidden role="region" aria-label="Map of the donation's geocoded files"></div>` : ""}
+          ${P.size ? `<h3>Largest files</h3><div class="scroll"><table id="dnLargest"></table></div>` : ""}</section>` : ""}
+        <section><h2>Changes</h2>
+          <p class="sub" style="margin:-6px 0 10px">${crawls.length ? `${fmt(crawls.length)} saved crawls compared, the first on ${esc(when(crawls[crawls.length - 1].compared_with))};
+            ${fmt(changed.length)} changed something in the donation.` : "No crawls compared yet."}
+            Files that have left the donation in all: ${fmt(d.activity.removed_files.rows.length)}.</p>
+          ${changed.length ? `<h3>Crawls that changed the donation</h3><div class="scroll"><table id="dnCrawls"></table></div>` : ""}
+          ${d.activity.removed_files.rows.length ? `<h3>Files that left the donation</h3><div class="row"><span data-export="dnRemoved"></span></div>
+            <div class="scroll"><table id="dnRemoved"></table></div>` : ""}
+          ${U && U.log.total ? `<h3>On-wiki usage changes <span class="count">${fmt(U.log.total)}</span></h3><div class="row"><span data-export="dnUsageLog"></span></div>
+            <div class="scroll"><table id="dnUsageLog"></table></div>` : ""}
+        </section>`;
+      fillExportSlots($("dnDetail"));
+
+      // Files over time
+      const monthly = monthPoints(dnMonthly((d.growth || {days: []}).days));
+      const series = {total: running(monthly), monthly};
+      let view = "total";
+      const say = {total: (p, f) => `<b>${fmt(p.v)}</b> files by the end of ${f(p.date)}`,
+        monthly: (p, f) => `<b>${fmt(p.v)}</b> ${p.v === 1 ? "file" : "files"} uploaded in ${f(p.date)}`};
+      const growth = () => monthChart($("dnGrowth"), $("dnGrowthReadout"), series[view], view === "total" ? "step" : "bars", say[view])();
+      $("dnGrowthSeg").querySelectorAll("button").forEach(b => b.onclick = () => {
+        view = b.dataset.view;
+        $("dnGrowthSeg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+        growth();
+      });
+      draws.push(growth);
+
+      if (V) {
+        const vm = monthPoints(V.months.filter(r => cutoff && r[0] <= cutoff).map(r => [r[0], r[1]]));
+        const views = () => monthChart($("dnViews"), $("dnViewsReadout"), vm, "bars",
+          (p, f) => `<b>${fmt(p.v)}</b> file requests in ${f(p.date)}`, () => `<b>${fmt(V.all)}</b> file requests in all`)();
+        draws.push(views);
+        delete sortState.dnTopFiles; delete expanded.dnTopFiles;
+        sortTable("dnTopFiles", [
+          {label: "File", text: true, key: r => short(r[0]).toLowerCase(), cell: r => link(r[0], short(r[0])), csv: r => r[0]},
+          {label: "All file requests", cls: "num", key: r => r[1], cell: r => fmt(r[1])},
+          {label: "Not flagged as automated", cls: "num", key: r => r[2], cell: r => fmt(r[2])},
+        ], V.top_files, 15, 1);
+        EXPORTS.dnTop = () => ({title: `Most requested files of the donation: ${d.donor}`, file: `donation_${d.donor}_top_files`,
+          filters: [["Donation", `${d.donor} (${d.category})`], ["Period", cutoff ? `Jan 2015 – ${monthLabel(cutoff)}` : "—"]],
+          notes: [`The ${fmt(V.top_files.length)} most requested of the donation's ${fmt(total)} files.`], ...tableExport("dnTopFiles")});
+      }
+      if (U) {
+        delete sortState.dnWikis; delete sortState.dnUsedFiles; delete sortState.dnUsedCats;
+        delete expanded.dnWikis; delete expanded.dnUsedFiles; delete expanded.dnUsedCats;
+        sortTable("dnWikis", [
+          {label: "Wiki", text: true, key: r => wikiLabel(r[0]), cell: r => esc(wikiLabel(r[0]))},
+          {label: "Uses", cls: "num", key: r => r[1], cell: r => fmt(r[1])},
+          {label: "Files used", cls: "num", key: r => r[2], cell: r => fmt(r[2])},
+        ], U.all.by_wiki, 10, 1);
+        sortTable("dnUsedFiles", [
+          {label: "File", text: true, key: r => short(r[0]).toLowerCase(), cell: r => link(r[0], short(r[0]))},
+          {label: "Uses", cls: "num", key: r => r[2], cell: r => fmt(r[2])},
+          {label: "Wikis", cls: "num", key: r => r[3], cell: r => fmt(r[3])},
+        ], U.all.top_files, 10, 1);
+        if (U.all.by_category.length > 1) sortTable("dnUsedCats", [
+          {label: "Category", text: true, key: r => short(r[0]).toLowerCase(), cell: r => link(r[0], short(r[0]))},
+          {label: "Files", cls: "num", key: r => r[1], cell: r => fmt(r[1])},
+          {label: "Files used", cls: "num", key: r => r[2], cell: r => fmt(r[2])},
+          {label: "Share used", cls: "barcell", key: r => r[2] / (r[1] || 1), cell: r => `<span class="pct">${pct(r[2], r[1])}</span>${bar(r[2], r[1])}`},
+          {label: "Uses", cls: "num", key: r => r[3], cell: r => fmt(r[3])},
+        ], U.all.by_category, 10, 2);
+      }
+      // Category tree, each category followed by those below it (largest first)
+      const kids = {};
+      for (const [cid, c] of Object.entries(S.categories)) for (const p of c.parents) (kids[p] = kids[p] || []).push(cid);
+      const rootId = Object.keys(S.categories).find(cid => S.categories[cid].depth === 0);
+      const order = [], seen = new Set();
+      const walk = (cid) => {
+        if (seen.has(cid)) return;
+        seen.add(cid);
+        order.push(S.categories[cid]);
+        (kids[cid] || []).filter(k => S.categories[k].depth === S.categories[cid].depth + 1)
+          .sort((a, b) => S.categories[b].total - S.categories[a].total).forEach(walk);
+      };
+      if (rootId) walk(rootId);
+      delete expanded.dnTree;
+      table("dnTree", "<th>Category</th><th class=num>Files directly in it</th><th class=num>In it and below</th><th class=barcell>Share of the donation</th>",
+        order.map(c => `<tr><td style="padding-left:${10 + 18 * c.depth}px">${link(c.title, short(c.title))}</td><td class="num">${fmt(c.direct)}</td>
+          <td class="num">${fmt(c.total)}</td><td class="barcell"><span class="pct">${pct(c.total, total)}</span>${bar(c.total, total)}</td></tr>`), 25);
+      if (P && P.size) {
+        delete expanded.dnLargest;
+        table("dnLargest", "<th>File</th><th class=num>Size</th>",
+          P.size.largest.map(([t, n]) => `<tr><td>${link(t, short(t))}</td><td class="num">${nbytesJs(n)}</td></tr>`), 10);
+      }
+      if (P && P.geocoded) $("dnMapBtn").onclick = () => { $("dnMapBtn").remove(); $("dnMap").hidden = false; donationMap($("dnMap"), P.points); };
+      if (changed.length) {
+        delete expanded.dnCrawls;
+        const n = (c, k) => c.counts[k];
+        table("dnCrawls", "<th>Crawl</th><th class=num>Left</th><th class=num>Added</th><th class=num>Moved inside</th><th class=num>Renamed</th><th class=num>Category changes</th><th>Files that left</th>",
+          changed.map(c => `<tr><td>${esc(when(c.taken_at))}</td><td class="num">${fmt(n(c, "files_removed"))}</td><td class="num">${fmt(n(c, "files_added"))}</td>
+            <td class="num">${fmt(n(c, "files_moved"))}</td><td class="num">${fmt(n(c, "files_renamed"))}</td>
+            <td class="num">${fmt(Object.entries(c.counts).filter(([k]) => k.startsWith("categories")).reduce((s, [, v]) => s + v, 0))}</td>
+            <td>${c.changes.files_removed.slice(0, 5).map(f => `${link(f.title, short(f.title))} <span class="sub">${f.status === "deleted" ? "deleted" : "moved out"}</span>`).join("<br>")}${c.changes.files_removed.length > 5 ? `<br><span class="sub">and ${fmt(c.changes.files_removed.length - 5)} more</span>` : ""}</td></tr>`), 10);
+      }
+      const R = d.activity.removed_files;
+      if (R.rows.length) {
+        const ci = (name) => R.columns.indexOf(name);
+        delete sortState.dnRemoved; delete expanded.dnRemoved;
+        sortTable("dnRemoved", [
+          {label: "Found in the crawl of", key: r => r[ci("found_in_crawl")], cell: r => esc(r[ci("found_in_crawl")])},
+          {label: "What happened", text: true, key: r => r[ci("status")], cell: r => `<span class="badge ${r[ci("status")] === "deleted" ? "deleted" : "moved_out"}">${esc(r[ci("status")])}</span>`},
+          {label: "File", text: true, key: r => r[ci("file")], cell: r => link(r[ci("file")], short(r[ci("file")])), csv: r => r[ci("file")]},
+          {label: "Was in", text: true, key: r => r[ci("was_in_categories")], cell: r => esc(r[ci("was_in_categories")].split("; ").map(short).join("; "))},
+          {label: "Deleted by / reason", text: true, key: r => r[ci("deleted_by")], cell: r => esc([r[ci("deleted_by")], r[ci("deletion_reason")]].filter(Boolean).join(": ") || "—")},
+        ], R.rows.slice().reverse(), 15, 0);
+        EXPORTS.dnRemoved = () => ({title: `Files that left the donation: ${d.donor}`, file: `donation_${d.donor}_removed_files`,
+          filters: [["Donation", `${d.donor} (${d.category})`]], ...tableExport("dnRemoved")});
+      }
+      if (U && U.log.total) {
+        delete sortState.dnUsageLog; delete expanded.dnUsageLog;
+        sortTable("dnUsageLog", [
+          {label: "Check", key: r => r[0], cell: r => esc(r[0])},
+          {label: "Change", text: true, key: r => r[1], cell: r => `<span class="badge ${r[1] === "removed" ? "removed" : "added"}">${esc(r[1])}</span>`},
+          {label: "File", text: true, key: r => r[2], cell: r => link(r[2], short(r[2])), csv: r => r[2]},
+          {label: "Wiki", text: true, key: r => wikiLabel(r[4]), cell: r => esc(wikiLabel(r[4]))},
+          {label: "Page", text: true, key: r => r[6], cell: r => `<a href="${esc(r[7])}" target="_blank" rel="noopener">${esc(r[6])}</a>`, csv: r => r[6]},
+          {label: "Changed by / cause", text: true, key: r => r[9] || "", cell: r => rowEdit(r) ? editInfo(rowEdit(r), true) : "—", csv: r => [r[9], r[11]].filter(Boolean).join(" · ")},
+        ], U.log.rows, 15, 0);
+        EXPORTS.dnUsageLog = () => ({title: `On-wiki usage changes of the donation: ${d.donor}`, file: `donation_${d.donor}_usage_changes`,
+          filters: [["Donation", `${d.donor} (${d.category})`]],
+          notes: U.log.total > U.log.rows.length ? [`The newest ${fmt(U.log.rows.length)} of ${fmt(U.log.total)} changes.`] : [], ...tableExport("dnUsageLog")});
+      }
+      if (!$("page-donations").hidden) draws.forEach(f => f());
+    }
+    $("dnEdit").onclick = () => { form(d); $("sec-dn-register").scrollIntoView({block: "start"}); $("dnDonor").focus(); };
+    $("dnRemove").onclick = () => {
+      if (!confirm(`Remove "${d.donor}" from the register of donations?\n\nIts files stay in the project, and reports already issued stay valid; the register's earlier states stay in the archive.`)) return;
+      $("dnRemove").disabled = true;
+      change({action: "remove", id: d.id}, () => { location.hash = "#/donations"; }, $("dnHeadMsg"))
+        .then(ok => { if (!ok) $("dnRemove").disabled = false; });
+    };
+    return d;
+  };
+  const visible = () => !$("page-donations").hidden;
+  redrawOnResize.push(() => { if (visible()) draws.forEach(f => f()); });
+  window.addEventListener("hashchange", () => { if (visible()) setTimeout(() => draws.forEach(f => f()), 0); });
+  // A link straight to a donation (#/donations?d=ID) is read before this data exists, so apply it here.
+  const [path, q] = location.hash.replace(/^#\/?/, "").split("?");
+  if (path === "donations" && q && showDonation(new URLSearchParams(q).get("d"))) {
+    // After the page has loaded, so the browser's own scroll restoration (on a reload) doesn't move it back.
+    const top = () => setTimeout(() => $("dnTop") && $("dnTop").scrollIntoView({block: "start"}), 0);
+    if (document.readyState === "complete") top(); else window.addEventListener("load", top, {once: true});
+  }
+}
+function dnMonthly(days) {
+  const per = {};
+  for (const [d, n] of days) per[d.slice(0, 7)] = (per[d.slice(0, 7)] || 0) + n;
+  return Object.entries(per).sort((a, b) => a[0].localeCompare(b[0]));
+}
+function nbytesJs(b) {
+  for (const [limit, unit, digits] of [[1e12, "TB", 2], [1e9, "GB", 1], [1e6, "MB", 1], [1e3, "KB", 0]])
+    if (b >= limit) return `${(b / limit).toFixed(digits)} ${unit}`;
+  return `${fmt(b)} bytes`;
+}
+// The donation's assessed files and main-page features, as lists (a donor will want to see which files).
+function dnAssessed(A, mp) {
+  const names = {fp: "Featured pictures", vi: "Valued images", fm: "Featured media", qi: "Quality images"};
+  const parts = [];
+  for (const k of ["fp", "vi", "fm", "qi"]) {
+    const rows = ((A.files || {})[k] || []).slice().sort((a, b) => (b[1] || "").localeCompare(a[1] || ""));
+    if (!rows.length) continue;
+    parts.push(`<details${rows.length <= 12 ? " open" : ""}><summary><b>${names[k]}</b> <span class="count">${fmt(rows.length)}</span></summary>
+      <ul>${rows.slice(0, 300).map(([t, ts]) => `<li>${link(t, short(t))} <span class="sub">${ts ? "since " + dayOnly(ts) : ""}</span></li>`).join("")}
+      ${rows.length > 300 ? `<li class="sub">and ${fmt(rows.length - 300)} more (the PDF report and Commons list them)</li>` : ""}</ul></details>`);
+  }
+  if (mp && mp.files) {
+    const rows = mp.rows.slice().sort((a, b) => b.times - a.times);
+    parts.push(`<details${rows.length <= 12 ? " open" : ""}><summary><b>On a main page</b> <span class="count">${fmt(mp.times)} times</span></summary>
+      <ul>${rows.map(r => `<li>${link(r.title, short(r.title))} <span class="sub">${fmt(r.times)} ${r.times === 1 ? "time" : "times"}: ${
+        [...(r.commonsTimes ? [`Commons (${r.commonsTimes})`] : []), ...[...r.wikis.entries()].map(([w, x]) => `${wikiLabel(w)} (${x.times})`)].map(esc).join(", ")}</span></li>`).join("")}</ul></details>`);
+  }
+  return parts.join("") || `<p class="empty">None of the donation's files is a quality, featured or valued image yet, or has been on a main page.</p>`;
+}
+async function donationMap(host, points) {
+  host.innerHTML = `<div class="empty" style="padding:14px">Loading the map…</div>`;
+  const cdn = "https://cdnjs.cloudflare.com/ajax/libs/";
+  try {
+    if (!window.L) await Promise.all([
+      loadAsset("link", {rel: "stylesheet", href: cdn + "leaflet/1.9.4/leaflet.min.css"}),
+      loadAsset("script", {src: cdn + "leaflet/1.9.4/leaflet.min.js"}),
+    ]);
+  } catch (e) {
+    host.innerHTML = `<div class="empty" style="padding:14px">The map couldn't load (${esc(e.message)}). It needs an internet connection.</div>`;
+    return;
+  }
+  host.innerHTML = "";
+  const map = L.map(host, {worldCopyJump: true});
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+  }).addTo(map);
+  const markers = points.map(([lat, lon, name]) => L.circleMarker([lat, lon], {radius: 6, weight: 1, color: "#000", fillColor: "#000", fillOpacity: .6})
+    .bindPopup(() => {
+      const t = "File:" + name;
+      return `<div class="map-pop"><a href="${pageUrl(t)}" target="_blank" rel="noopener"><img src="${thumbUrl(t)}" alt="" loading="lazy"></a>
+        ${link(t, name)}<div class="sub">${lat.toFixed(5)}, ${lon.toFixed(5)}</div></div>`;
+    }).addTo(map));
+  const group = L.featureGroup(markers);
+  map.fitBounds(group.getBounds(), {padding: [20, 20], maxZoom: 12});
+}
+
 const PAGE_TITLES = {home: "Overview · Reoa", collection: "Collection · Reoa",
-  reach: "Reach · Reoa", uploaders: "Uploaders · Reoa", activity: "Activity · Reoa", photograph: "Where to photograph · Reoa"};
+  reach: "Reach · Reoa", uploaders: "Uploaders · Reoa", donations: "Donations · Reoa", activity: "Activity · Reoa",
+  photograph: "Where to photograph · Reoa"};
 const SECTIONS = {collection: {growth: "sec-growth", tree: "sec-tree", map: "sec-map"},
   reach: {usage: "sec-usage", "file-requests": "sec-requests", "top-viewed": "sec-top-viewed"},
-  uploaders: {files: "sec-files"}, activity: {changes: "sec-changes", "usage-changes": "sec-usage-changes", crawls: "sec-crawls"},
+  uploaders: {files: "sec-files"}, donations: {all: "sec-dn-all", register: "sec-dn-register"}, activity: {changes: "sec-changes", "usage-changes": "sec-usage-changes", crawls: "sec-crawls"},
   photograph: {new: "sec-gf-new", result: "sec-gf-result", earlier: "sec-gf-earlier", impact: "sec-gf-impact"}};
 function route() {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
@@ -3707,7 +4158,13 @@ function route() {
   const target = part && SECTIONS[name] && $(SECTIONS[name][part]);
   if (name === "uploaders" && part === "files") showUserFiles(params);
   if (name === "reach" && part === "top-viewed") showTopViewed(params);
-  if (person) {
+  const donation = name === "donations" && !part ? params.get("d") : null;
+  if (name === "donations" && !part && !donation) showDonation(null);
+  if (donation) {
+    const d = showDonation(donation);
+    if (d) document.title = d.donor + " · " + PAGE_TITLES[name];
+    setTimeout(() => ($("dnTop") || $("dnDetail")).scrollIntoView({block: "start"}), 0);
+  } else if (person) {
     showPerson(person);
     document.title = person + " · " + PAGE_TITLES[name];
     setTimeout(() => $("personSection").scrollIntoView({block: "start"}), 0);

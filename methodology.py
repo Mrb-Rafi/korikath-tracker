@@ -20,8 +20,8 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 
-METHOD_VERSION = "M2"
-METHOD_DATE = "2026-11-05"
+METHOD_VERSION = "M3"
+METHOD_DATE = "2026-12-09"
 
 # ------------------------------------------------------------------------------------------------ parameters
 
@@ -203,6 +203,15 @@ DEFINITIONS = [
      "definition": "Median: the middle value; for an even count, the mean of the two middle values. Percentages are "
                    "rounded to one decimal (more below 1%), so parts may not add up to exactly 100%.",
      "unit": "—", "source": "—", "limits": ["L16"]},
+    {"id": "D19", "name": "A donation's files",
+     "definition": "The project files (D01) anywhere below the category an image donation is kept under, at any depth, "
+                   "counted once by page ID. Every figure of a donation is the project's figure limited to these files, "
+                   "with the same rules and the same file-request cutoff, so a donation's figures are part of the "
+                   "project's. A donation's category must be inside the project's tree.",
+     "unit": "files", "source": "D01, and the register of donations kept in Reoa (donations.json)",
+     "excludes": "Uploader statistics, devices and the time from taking to uploading, which describe how the media "
+                 "were transferred rather than the collection.",
+     "limits": ["L01", "L18"]},
 ]
 
 LIMITATIONS = [
@@ -238,6 +247,10 @@ LIMITATIONS = [
     {"id": "L17", "text": "Who made a usage change is found by searching diffs for the file name; changes that came "
                           "through a template removed from the page, a date-driven page or a gallery fix may not be "
                           "found, and are then shown as not found rather than guessed."},
+    {"id": "L18", "text": "A donation is defined by its category: a donated file categorised outside it is not counted, "
+                          "and any other file placed inside it is. Changes are matched to a donation by the categories "
+                          "the file was in, and usage changes by the file's current name, so a change recorded under an "
+                          "earlier name of a category or file may be missed."},
 ]
 
 

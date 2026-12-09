@@ -9,6 +9,7 @@ licences of the images shown, and the browser loading those thumbnails.
 
     python report.py                       project report, saved in your Downloads folder
     python report.py --user "Name"         one uploader's report
+    python report.py --donation ID         one image donation's report, for the donor (donations.py)
     python report.py --verify FILE.pdf     was this PDF issued by Reoa, and what is its status?
     python report.py --rebuild REPORT_ID   regenerate an issued report from its archive state and compare
     python report.py --register            list issued reports
@@ -288,7 +289,12 @@ def table(head, rows, num=(), note=None):
 
 
 def section(title, body, intro=None):
-    src = data_line(*SOURCES[title]) if title in SOURCES else ""
+    src = ""
+    if title in SOURCES:
+        datasets, defs = SOURCES[title]
+        if (RENDER.get("manifest") or {}).get("type") == "donation":
+            datasets, defs = datasets + ["donations"], defs + ["D19"]  # every figure is limited to the donation
+        src = data_line(datasets, defs)
     return f'<section><h2>{esc(title)}</h2>{f"<p class=intro>{intro}</p>" if intro else ""}{body}{src}</section>'
 
 
@@ -462,16 +468,31 @@ def per_year(series):
 # --------------------------------------------------------------- project report
 
 
-def project_report(D, generated, manifest=None):
+def project_report(D, generated, manifest=None, donation=None):
+    """The project's report; with `donation` (an item of D["donations"]), the same report limited to that donation's
+    files (definition D19), without uploaders, devices or take-to-upload gaps."""
+    project_total = D["snapshot"]["total_files"]
+    if donation:
+        D = donation_figures(D, donation)
     snap, hist = D["snapshot"], D.get("history") or []
     latest = hist[-1] if hist else {}
     langs = D.get("languages") or {}
     M, A, V, U, C, P = (D.get(k) for k in ("media", "assessments", "views", "usage", "contributors", "places"))
     total = snap["total_files"]
+    everything = "of the donation's files" if donation else "of all files"
     meta = [("Report generated", esc(fmt_time(generated))),
             ("Built on the crawl of", f"{esc(fmt_time(snap['taken_at']))} ({esc(latest.get('mode', ''))} crawl)"
-             if latest.get("taken_at") == snap["taken_at"] else esc(fmt_time(snap["taken_at"]))),
-            ("Root category", link(snap["root"], snap["root"]))]
+             if latest.get("taken_at") == snap["taken_at"] else esc(fmt_time(snap["taken_at"])))]
+    if donation:
+        meta = [("Donor", f"<b>{esc(donation['donor'])}</b>")] + ([("Donation", esc(donation["title"]))] if donation.get("title") else []) + meta
+        meta.append(("Donation category", link(snap["root"], snap["root"]) + " (with every category below it)"))
+        if donation.get("agreed") or donation.get("reference"):
+            meta.append(("Agreement", " · ".join(x for x in (day(donation["agreed"]) if donation.get("agreed") else "",
+                                                             esc(donation.get("reference") or "")) if x)))
+        if donation.get("uploaded"):
+            meta.append(("Files uploaded", f"{day(donation['uploaded'][0])} to {day(donation['uploaded'][1])}"))
+    else:
+        meta.append(("Root category", link(snap["root"], snap["root"])))
     if U:
         meta.append(("On-wiki usage checked", esc(fmt_time(U["checked_at"]))))
     if A:
@@ -491,12 +512,16 @@ def project_report(D, generated, manifest=None):
              for r in D["data_status"]], num=(2, 3)),
             "Each kind of data was collected at its own time. Where a dataset does not cover every file of the crawl, "
             "the figures built on it are based on the files it covers."
+            + (f" The table describes Reoa's data for the whole project ({fmt(project_total)} files); this donation's "
+               f"{fmt(total)} files are part of it, and every figure below is limited to them." if donation else "")
             + (f" Built by Reoa {esc(D['build']['tool_version'])}, method {esc(D['build']['method_version'])}"
                + (f", code commit {esc(D['build']['git_commit'])}" if D['build'].get('git_commit') else "") + "."
                if D.get("build") else "")))
 
     # Headline numbers
-    cards = [("Total files", fmt(total), None), ("Categories in tree", fmt(snap["total_categories"]), None)]
+    cards = ([("Files in the donation", fmt(total), f"{pct(total, project_total)} of Project Korikath's {fmt(project_total)} files"),
+              ("Categories", fmt(snap["total_categories"]), "the donation's category and those below it")] if donation
+             else [("Total files", fmt(total), None), ("Categories in tree", fmt(snap["total_categories"]), None)])
     if M:
         non = M["audio"] + M["video"] + M["document"] + M["other"]
         cards.append(("Non-image files", fmt(non), " · ".join(f"{fmt(M[k])} {k}" for k in ("audio", "video", "document", "other") if M[k])))
@@ -512,17 +537,17 @@ def project_report(D, generated, manifest=None):
         cards.append(("File requests" if V["with_history"] >= V["files"] else "File requests so far", big(V["all"]),
                       f"{big(V['human'])} not flagged as automated ({pct(V['human'], V['all'])}) · {esc(views_period(V))}"))
     if U:
-        cards += [("Files used on other wikis", fmt(U["all"]["files_used"]), f"{pct(U['all']['files_used'], total)} of all files"),
+        cards += [("Files used on other wikis", fmt(U["all"]["files_used"]), f"{pct(U['all']['files_used'], total)} {everything}"),
                   ("Pages using the files", fmt(U["all"]["pages"]), f"on {fmt(U['all']['wikis'])} wikis · {fmt(U['all']['usages'])} uses")]
     if C:
         cut = datetime.fromisoformat(snap["taken_at"]).timestamp() - 30 * 86400
         new = sum(1 for u in C["users"] if datetime.fromisoformat(u[2].replace("Z", "+00:00")).timestamp() >= cut)
         cards.append(("Uploaders", fmt(len(C["users"])), f"{fmt(new)} new in the last 30 days"))
     if P:
-        cards.append(("Geocoded files", fmt(P["geocoded"]), f"{pct(P['geocoded'], P['files'])} of files"))
+        cards.append(("Geocoded files", fmt(P["geocoded"]), f"{pct(P['geocoded'], P['files'])} {everything}"))
         if P.get("size"):
             cards.append(("Collection size", nbytes(P["size"]["total"]), f"average {nbytes(P['size']['total'] / P['size']['files'])} per file"))
-        if P.get("gap"):
+        if P.get("gap") and not donation:
             cards.append(("Median take-to-upload gap", f"{fmt(P['gap']['median'])} days", f"from {fmt(P['gap']['files'])} files with a camera date"))
     body.append(section("Headline numbers", kpis(cards)))
 
@@ -532,11 +557,11 @@ def project_report(D, generated, manifest=None):
         monthly = monthly_from_days(G["days"])
         years = per_year(monthly)
         body.append(section("Growth of the collection",
-                            '<div class="chartbox"><h3>Files in the project, by upload month (running total)</h3>'
+                            '<div class="chartbox"><h3>Files in the ' + ("donation" if donation else "project") + ', by upload month (running total)</h3>'
                             + chart(running_total(monthly), "area") + "<h3>Files uploaded per month</h3>" + chart(monthly) + "</div>"
                             + table(["Year", "Files uploaded", "Running total"],
                                     [[y, fmt(n), fmt(sum(v for yy, v in years if yy <= y))] for y, n in years], num=(1, 2)),
-                            "Files now in the project, by the date they were first uploaded (UTC)."))
+                            f"Files now in the {'donation' if donation else 'project'}, by the date they were first uploaded (UTC)."))
     if M:
         kinds = [(k, M[k]) for k in ("image", "audio", "video", "document", "other") if M[k]]
         sizes = (P or {}).get("size") or {}
@@ -547,15 +572,26 @@ def project_report(D, generated, manifest=None):
     cats = snap["categories"]
     root = next((c for c in cats.values() if c["depth"] == 0), None)
     top = sorted(((cid, c) for cid, c in cats.items() if c["depth"] == 1), key=lambda kv: -kv[1]["total"])
-    body.append(section("Category tree", table(
-        ["Category", "Files below it", "Share", "Subcategories directly in it"],
-        [[link(c["title"]), fmt(c["total"]), pct(c["total"], total), fmt(sum(1 for x in cats.values() if cid in x["parents"]))]
-         for cid, c in top], num=(1, 2, 3)),
-        f"{fmt(snap['total_categories'])} categories under {link(root['title'] if root else snap['root'])}. "
-        "The main branches below it; a file in several branches counts in each."))
+    if donation:
+        order = donation_tree_rows(cats)
+        body.append(section("Category tree", table(
+            ["Category", "Files directly in it", "Files in it and below", "Share of the donation"],
+            [[("&nbsp;&nbsp;&nbsp;" * c["depth"]) + link(c["title"]), fmt(c["direct"]), fmt(c["total"]), pct(c["total"], total)]
+             for c in order[:80]], num=(1, 2, 3), note=f"First 80 of {fmt(len(order))}." if len(order) > 80 else None),
+            f"The donation's category {link(snap['root'])} and the {fmt(len(cats) - 1)} categories below it. A file in "
+            "several categories counts in each, and once in the donation's total."))
+    else:
+        body.append(section("Category tree", table(
+            ["Category", "Files below it", "Share", "Subcategories directly in it"],
+            [[link(c["title"]), fmt(c["total"]), pct(c["total"], total), fmt(sum(1 for x in cats.values() if cid in x["parents"]))]
+             for cid, c in top], num=(1, 2, 3)),
+            f"{fmt(snap['total_categories'])} categories under {link(root['title'] if root else snap['root'])}. "
+            "The main branches below it; a file in several branches counts in each."))
 
     # Changes
-    reps = D.get("reports") or []
+    if donation:
+        body.append(section("Changes", donation_changes(donation)))
+    reps = [] if donation else D.get("reports") or []
     rep = reps[-1] if reps and reps[-1]["taken_at"] == snap["taken_at"] else None
     parts = []
     if rep:
@@ -572,14 +608,16 @@ def project_report(D, generated, manifest=None):
                   esc("; ".join(short(x) for x in f.get("was_in", []))), edit_text(f.get("by"))] for f in ch["files_removed"][:60]],
                 note=f"First 60 of {fmt(len(ch['files_removed']))}." if len(ch["files_removed"]) > 60 else None))
     rf = D.get("removed_files") or {}
-    parts.append(f'<p class="sub">Files that have left the project across all saved crawls: <b>{fmt(len(rf.get("rows") or []))}</b>.</p>')
-    if hist:
+    if not donation:
+        parts.append(f'<p class="sub">Files that have left the project across all saved crawls: <b>{fmt(len(rf.get("rows") or []))}</b>.</p>')
+    if hist and not donation:
         parts.append("<h3>Saved crawls</h3>" + table(
             ["Crawl", "Kind", "Files", "Categories", "Removed", "Added", "Moved"],
             [[esc(fmt_time(h["taken_at"])), esc(h.get("mode", "")), fmt(h["total_files"]), fmt(h["total_categories"]),
               fmt((h.get("counts") or {}).get("files_removed")), fmt((h.get("counts") or {}).get("files_added")),
               fmt((h.get("counts") or {}).get("files_moved"))] for h in reversed(hist[-15:])], num=(2, 3, 4, 5, 6)))
-    body.append(section("Changes", "".join(parts)))
+    if not donation:
+        body.append(section("Changes", "".join(parts)))
 
     # Views
     if V:
@@ -600,13 +638,15 @@ def project_report(D, generated, manifest=None):
             + table(["Year", "All file requests", "Not flagged as automated", "Share not flagged"],
                     [[y, fmt(a), fmt(h), pct(h, a)] for y, (a, h) in sorted(years.items())], num=(1, 2, 3))
             + "<h3>Most requested files</h3>" + thumbs([r[0] for r in V["top_files"][:8]])
-            + table(["File", "Uploaded by", "All file requests", "Not flagged as automated"],
-                    [[link(t), esc(shown(u) if u else "—"), fmt(a), fmt(h)] for t, a, h, u in V["top_files"][:25]], num=(2, 3))
+            + (table(["File", "All file requests", "Not flagged as automated"],
+                     [[link(r[0]), fmt(r[1]), fmt(r[2])] for r in V["top_files"][:25]], num=(1, 2)) if donation else
+               table(["File", "Uploaded by", "All file requests", "Not flagged as automated"],
+                     [[link(t), esc(shown(u) if u else "—"), fmt(a), fmt(h)] for t, a, h, u in V["top_files"][:25]], num=(2, 3)))
             + "<h3>Most requested categories</h3>"
             + table(["Category", "Files", "All file requests", "Not flagged as automated"],
                     [[link(t), fmt(n), fmt(a), fmt(h)] for t, a, h, n in V["categories"][:20]], num=(1, 2, 3)),
             f"How often each file itself was loaded (Wikimedia media requests). All figures cover {esc(views_period(V))}: complete "
-            "months that every file has been counted through."
+            "months that every file " + ("of the project " if donation else "") + "has been counted through."
             + (f" The {fmt(V['after_cutoff'][0])} file requests counted after that are partial and not included." if (V.get("after_cutoff") or [0])[0] else "")
             + (f" Still collecting: {fmt(V['with_history'])} of {fmt(V['files'])} files counted so far." if partial else "")))
         body[-1] = body[-1].replace("<section>", '<section class="break">', 1)
@@ -615,7 +655,7 @@ def project_report(D, generated, manifest=None):
     if U:
         a, cn = U["all"], U["content"]
         body.append(section("On-wiki usage", kpis([
-            ("Files used", fmt(a["files_used"]), f"{pct(a['files_used'], total)} of all files"),
+            ("Files used", fmt(a["files_used"]), f"{pct(a['files_used'], total)} {everything}"),
             ("Uses", fmt(a["usages"]), f"{fmt(cn['usages'])} in articles and other content pages"),
             ("Pages", fmt(a["pages"]), f"{fmt(cn['pages'])} content pages"),
             ("Wikis", fmt(a["wikis"]), f"{fmt(cn['wikis'])} with content-page uses")])
@@ -623,14 +663,17 @@ def project_report(D, generated, manifest=None):
                 ["Wiki", "Uses", "Files used"],
                 [[esc(wiki_label(w, langs)), fmt(n), fmt(f)] for w, n, f in a["by_wiki"][:25]], num=(1, 2),
                 note=f"Top 25 of {fmt(len(a['by_wiki']))} wikis.")
-            + '<div class="cols"><div><h3>Most used files</h3>' + table(
+            + ("<h3>Most used files</h3>" + table(
+                ["File", "Uses", "Wikis"], [[link(r[0]), fmt(r[2]), fmt(r[3])] for r in a["top_files"][:20]], num=(1, 2)) if donation else
+               '<div class="cols"><div><h3>Most used files</h3>' + table(
                 ["File", "Uses", "Wikis"], [[link(r[0]), fmt(r[2]), fmt(r[3])] for r in a["top_files"][:20]], num=(1, 2))
-            + "</div><div><h3>Uploaders whose files are used most</h3>" + table(
+               + "</div><div><h3>Uploaders whose files are used most</h3>" + table(
                 ["Uploader", "Files used", "Uses"], [[esc(shown(r[0])), fmt(r[2]), fmt(r[3])] for r in sorted(a["by_uploader"], key=lambda r: -r[3])[:20]], num=(1, 2))
-            + "</div></div><h3>Categories with the most used files</h3>" + table(
+               + "</div></div>")
+            + "<h3>Categories with the most used files</h3>" + table(
                 ["Category", "Files", "Files used", "Share used", "Uses"],
                 [[link(r[0]), fmt(r[1]), fmt(r[2]), pct(r[2], r[1]), fmt(r[3])] for r in a["by_category"][:20]], num=(1, 2, 3, 4)),
-            "Pages on other Wikimedia wikis (not Commons) that show the project's files."))
+            f"Pages on other Wikimedia wikis (not Commons) that show the {'donation' if donation else 'project'}'s files."))
         checks = U.get("checks") or []
         if checks and (checks[-1]["removed"] or checks[-1]["added"]):
             ck = checks[-1]
@@ -640,8 +683,10 @@ def project_report(D, generated, manifest=None):
             body.append(section("Latest usage changes", table(
                 ["Change", "File", "Wiki", "Page", "Changed by / cause"], rows_,
                 note=f"First 60 of {fmt(n)}." if n > 60 else None),
-                f"Uses added or removed since the previous check, found by the check of {esc(fmt_time(ck['checked_at']))}. "
-                "For each, the edit that made the change (the page itself, a template it uses, or its Wikidata item), "
+                ("The latest usage check that found a change to the donation's files: uses added or removed since the "
+                 f"check before it, found by the check of {esc(fmt_time(ck['checked_at']))}. " if donation else
+                 f"Uses added or removed since the previous check, found by the check of {esc(fmt_time(ck['checked_at']))}. ")
+                + "For each, the edit that made the change (the page itself, a template it uses, or its Wikidata item), "
                 "or the deletion or move of the page."))
         hist_u = U.get("history") or []
         if hist_u:
@@ -657,7 +702,7 @@ def project_report(D, generated, manifest=None):
         for k, rows_ in A["monthly"].items():
             for m, n in rows_:
                 monthly.setdefault(m, {})[k] = n
-        by_user = sorted(A["by_user"].items(), key=lambda kv: (-sum(kv[1].get(k, 0) for k in ("qi", "fp", "vi", "fm")), kv[0]))
+        by_user = sorted((A.get("by_user") or {}).items(), key=lambda kv: (-sum(kv[1].get(k, 0) for k in ("qi", "fp", "vi", "fm")), kv[0]))
         mp_rows, mp_wikis = main_page_rows(A)
         wiki_times = {}
         for r in mp_rows:
@@ -675,10 +720,11 @@ def project_report(D, generated, manifest=None):
                 ["Month", "Quality", "Featured", "Valued", "Featured media"],
                 [[month_name(m), *(fmt(monthly[m].get(k, 0)) for k in ("qi", "fp", "vi", "fm"))] for m in sorted(monthly, reverse=True)],
                 num=(1, 2, 3, 4))
-            + "<h3>Uploaders with assessed files</h3>" + table(
+            + ("" if donation else "<h3>Uploaders with assessed files</h3>" + table(
                 ["Uploader", "Quality", "Featured", "Valued", "Featured media", "POTD", "MOTD"],
                 [[esc(shown(u)), *(fmt(n.get(k, 0)) for k in ("qi", "fp", "vi", "fm", "potd", "motd"))] for u, n in by_user[:30]],
-                num=(1, 2, 3, 4, 5, 6), note=f"Top 30 of {fmt(len(by_user))}." if len(by_user) > 30 else None)))
+                num=(1, 2, 3, 4, 5, 6), note=f"Top 30 of {fmt(len(by_user))}." if len(by_user) > 30 else None))
+            + (donation_assessed_files(D, donation) if donation else "")))
         if mp_rows:
             body.append(section("On the main page", kpis([
                 ("Times on a main page", fmt(sum(r["times"] for r in mp_rows)), "each wiki and day counts once"),
@@ -693,6 +739,9 @@ def project_report(D, generated, manifest=None):
                                     + [f"{wiki_label(w, langs)} ({n})" for w, n in sorted(r["wikis"].items())]))] for r in mp_rows],
                     num=(1,)),
                 "Picture or media of the day on Commons (exact) and on other wikis (recognised from page names)."))
+        if donation and not (A["any"] or mp_rows):
+            body[-1] = body[-1].replace("</h2>", "</h2><p class=intro>None of the donation's files is a quality, featured or "
+                                        "valued image yet, or has been on a main page.</p>", 1)
 
     # Uploaders
     if C:
@@ -739,7 +788,20 @@ def project_report(D, generated, manifest=None):
         body[-1] = body[-1].replace("<section>", '<section class="break">', 1)
 
     # Places, devices, timing and size
-    if P:
+    if P and donation:
+        parts = [kpis([("Geocoded files", fmt(P["geocoded"]), f"{pct(P['geocoded'], P['files'])} of the donation's files"),
+                       ("More with GPS only in metadata", fmt(P["gps_only"]), "a position in the file, none on Commons yet")])]
+        Z = P.get("size")
+        if Z:
+            parts.append("<h3>Collection size</h3>" + kpis([
+                ("Total size", nbytes(Z["total"]), f"{fmt(Z['files'])} files"),
+                ("Average file", nbytes(Z["total"] / Z["files"]), None), ("Median file", nbytes(Z["median"]), None)])
+                + table(["Kind", "Files", "Total size"], [[k.capitalize(), fmt(v[0]), nbytes(v[1])] for k, v in
+                                                          sorted(Z["by_kind"].items(), key=lambda kv: -kv[1][1])], num=(1, 2))
+                + "<h3>Largest files</h3>" + table(["File", "Size"], [[link(t), nbytes(s)] for t, s in Z["largest"][:10]], num=(1,)))
+        body.append(section("Places and size", "".join(parts),
+                            "From each file's location on Commons and the metadata of its current version."))
+    elif P:
         kinds = {}
         for name, brand, kind, n, people in P["models"]:
             k = kinds.setdefault(kind, [0, 0])
@@ -770,8 +832,100 @@ def project_report(D, generated, manifest=None):
         body.append(section("Places, devices and size", "".join(parts),
                             "From each file's location on Commons and the camera metadata (EXIF) of the current version."))
 
+    if donation:
+        title = f"{donation['donor']}: donation statistics"
+        return title, page(title, "Project Korikath · image donation report", meta, "".join(body), manifest)
     title = "Project Korikath statistics report"
     return title, page(title, "Project Korikath", meta, "".join(body), manifest)
+
+
+# ------------------------------------------------------------------------------------------ donation report
+
+
+def find_donation(D, did):
+    item = next((x for x in (D.get("donations") or {}).get("items") or [] if x["id"] == did), None)
+    if item is None:
+        raise KeyError(f"No donation with the ID {did}.")
+    if not item.get("found"):
+        raise KeyError(f"The donation's category {item['category']} is not in the project tree (as of the latest crawl), "
+                       "so there is nothing to report yet.")
+    return item
+
+
+def donation_figures(D, item):
+    """The project's figures replaced by the donation's (donations.py), in the shape project_report reads."""
+    return dict(D, snapshot=item["snapshot"], growth=item["growth"], media=item["media"], usage=item["usage"],
+                assessments=item["assessments"], views=item["views"], places=item["places"], contributors=None,
+                reports=[], removed_files=item["activity"]["removed_files"])
+
+
+def donation_tree_rows(cats):
+    """The donation's categories in tree order (each followed by those below it, largest first)."""
+    children = {}
+    for cid, c in cats.items():
+        for par in c["parents"]:
+            children.setdefault(par, []).append(cid)
+    root = next(cid for cid, c in cats.items() if c["depth"] == 0)
+    out, seen = [], set()
+
+    def walk(cid):
+        if cid in seen:
+            return
+        seen.add(cid)
+        out.append(cats[cid])
+        for ch in sorted(children.get(cid, ()), key=lambda x: (-cats[x]["total"], cats[x]["title"])):
+            if cats[ch]["depth"] == cats[cid]["depth"] + 1:
+                walk(ch)
+
+    walk(root)
+    return out
+
+
+CHANGE_LABELS = [("files_removed", "Files that left the donation"), ("files_added", "Files added"),
+                 ("files_moved", "Files moved between categories"), ("files_renamed", "Files renamed"),
+                 ("categories_removed", "Categories removed"), ("categories_added", "Categories added"),
+                 ("categories_moved", "Categories moved"), ("categories_renamed", "Categories renamed")]
+
+
+def donation_changes(item):
+    act = item["activity"]
+    crawls = act["crawls"]  # newest first
+    changed = [c for c in crawls if c["changes"]]
+    parts = []
+    if crawls:
+        parts.append(f"<p>Reoa has compared {fmt(len(crawls))} saved crawls, the first on {esc(fmt_time(crawls[-1]['compared_with']))}. "
+                     f"{fmt(len(changed))} of them changed something in the donation.</p>")
+    if changed:
+        parts.append("<h3>Crawls that changed the donation</h3>" + table(
+            ["Crawl", "Left", "Added", "Moved", "Renamed", "Category changes"],
+            [[esc(fmt_time(c["taken_at"])), *(fmt(c["counts"][k]) for k in ("files_removed", "files_added", "files_moved", "files_renamed")),
+              fmt(sum(v for k, v in c["counts"].items() if k.startswith("categories")))] for c in changed[:20]],
+            num=(1, 2, 3, 4, 5), note=f"Latest 20 of {fmt(len(changed))}." if len(changed) > 20 else None))
+        last = changed[0]["changes"]
+        if last["files_removed"]:
+            parts.append(f"<h3 class=removed>Files that left the donation in the crawl of {esc(fmt_time(changed[0]['taken_at']))}</h3>" + table(
+                ["File", "What happened", "Was in", "By"],
+                [[link(f["title"]), "deleted" if f.get("status") == "deleted" else "moved out of the donation",
+                  esc("; ".join(short(x) for x in f.get("was_in", []))), edit_text(f.get("by"))] for f in last["files_removed"][:60]],
+                note=f"First 60 of {fmt(len(last['files_removed']))}." if len(last["files_removed"]) > 60 else None))
+    rf = act["removed_files"]
+    parts.append(f'<p class="sub">Files that have left the donation across all saved crawls: <b>{fmt(len(rf["rows"]))}</b>. '
+                 "A file counts as having left when it is no longer in any of the donation's categories: deleted, or "
+                 "recategorised outside it.</p>")
+    return "".join(parts)
+
+
+def donation_assessed_files(D, item):
+    """Every quality, featured and valued image and featured media file of the donation, newest first."""
+    files = (D.get("assessments") or {}).get("files") or {}
+    parts = []
+    for k in ("fp", "vi", "fm", "qi"):
+        items = sorted(files.get(k) or [], key=lambda r: r[1] or "", reverse=True)
+        if items:
+            parts.append(f"<h3>{KIND_NAMES[k]} <span class=pill>{fmt(len(items))}</span></h3>"
+                         + table(["File", "In the category since"], [[link(t), day(ts) if ts else "—"] for t, ts in items[:100]],
+                                 num=(1,), note=f"Newest 100 of {fmt(len(items))}." if len(items) > 100 else None))
+    return "".join(parts)
 
 
 # ----------------------------------------------------------- contributor report
@@ -1219,6 +1373,12 @@ def appendices(m, D):
         "Every data file carries a record of where it came from, when, how complete it is and its fingerprint; every run "
         "of Reoa is recorded; every state of the data is archived.",
     ]
+    if m.get("type") == "donation":
+        meth.insert(1, "This report covers one image donation: the files anywhere below the donation's own category, which "
+                       "sits inside the project's tree (definition D19). Its figures are the project's, limited to those "
+                       "files, so they always agree with the project's own reports. Uploaders, the devices the photos were "
+                       "taken with and the time from taking a photo to uploading it are left out: in a donation they "
+                       "describe how the media were transferred rather than the collection.")
     out.append(section("Appendix A. How this report was made", "".join(f"<p>{esc(x)}</p>" for x in meth)))
     # B. Definitions
     out.append(section("Appendix B. Definitions", table(
@@ -1305,7 +1465,7 @@ def limitation_notes(D):
     if V:
         notes["L06"] = (f"{fmt(V['with_history'])} of {fmt(V['files'])} files counted; totals to {views_period(V)}; "
                         f"{fmt((V.get('after_cutoff') or [0])[0])} later requests left out.")
-    if P:
+    if P and "no_device_info" in P:
         notes["L10"] = (f"{fmt(P['no_device_info'])} files without device data"
                         + (f"; {fmt(P['gap']['wrong_clock'])} with a wrong camera clock" if P.get("gap") else "") + ".")
     if M:
@@ -1369,6 +1529,10 @@ def render_html(D, manifest):
     generated = datetime.fromisoformat(manifest["generated_at"].replace("Z", "+00:00"))
     if manifest["type"] == "contributor":
         _, page_html = user_report(D, manifest["subject"], generated, manifest)
+    elif manifest["type"] == "donation":
+        item = find_donation(D, manifest["subject"])
+        RENDER["data"] = donation_figures(D, item)  # the appendices' notes describe the donation's own data
+        _, page_html = project_report(D, generated, manifest, donation=item)
     else:
         _, page_html = project_report(D, generated, manifest)
     return page_html
@@ -1380,6 +1544,8 @@ def wanted_thumbnails(D, kind, subject, generated, skeleton):
     try:
         if kind == "contributor":
             user_report(D, subject, generated)
+        elif kind == "donation":
+            project_report(D, generated, donation=find_donation(D, subject))
         else:
             project_report(D, generated)
         return sorted(RENDER["wanted"])
@@ -1387,15 +1553,17 @@ def wanted_thumbnails(D, kind, subject, generated, skeleton):
         RENDER["wanted"] = None
 
 
-def make_report(user=None, out_dir=OUT_DIR):
-    """Check, record, render, print and register a report. Returns the PDF's path. The file name holds the time it
-    was generated (UTC) and the end of its report ID."""
+def make_report(user=None, out_dir=OUT_DIR, donation=None):
+    """Check, record, render, print and register a report: the project's, one uploader's (`user`) or one image
+    donation's (`donation`, its ID in donations.json). Returns the PDF's path. The file name holds the time it was
+    generated (UTC) and the end of its report ID."""
     import archive
     import issuance
     import validate
     import version
     config = tracker.load_json(BASE / "config.json", {})
-    kind, subject = ("contributor", user) if user else ("project", tracker.normalize_category(config["root_category"]))
+    kind, subject = (("contributor", user) if user else ("donation", donation) if donation
+                     else ("project", tracker.normalize_category(config["root_category"])))
     if user and user in opted_out():
         raise KeyError(f"{user} has asked not to be named in reports, so there is no report for this uploader.")
     for attempt in range(2):
@@ -1437,7 +1605,8 @@ def make_report(user=None, out_dir=OUT_DIR):
     # 4. The page and the PDF.
     page_html = render_html(D, manifest)
     manifest["html_sha256"] = issuance.sha256(page_html)
-    stem = f"Korikath_contributor_{safe_name(user)}" if user else "Korikath_statistics_report"
+    stem = (f"Korikath_contributor_{safe_name(user)}" if user else
+            f"Korikath_donation_{safe_name(find_donation(D, donation)['donor'])}" if donation else "Korikath_statistics_report")
     name = f"{stem}_{file_stamp(generated)}_{rid[-8:]}{'' if status == 'FINAL' else '_PROVISIONAL'}.pdf"
     pdf = html_to_pdf(page_html, Path(out_dir) / name)
     manifest["pdf_sha256"] = hashlib.sha256(pdf.read_bytes()).hexdigest()
@@ -1477,6 +1646,7 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="Make a PDF statistics report of Project Korikath.")
     ap.add_argument("--user", help="an uploader's report instead of the whole project")
+    ap.add_argument("--donation", metavar="ID", help="an image donation's report (its ID: python donations.py lists them)")
     ap.add_argument("--out", default=str(OUT_DIR), help="folder to save the PDF in")
     ap.add_argument("--verify", metavar="PDF", help="was this PDF issued by Reoa? its status?")
     ap.add_argument("--rebuild", metavar="REPORT_ID", help="regenerate an issued report from its archive state and compare")
@@ -1514,7 +1684,7 @@ def main():
         Path(args.render_html).write_text(page_html, encoding="utf-8")
         print(json.dumps({"figures_sha256": issuance.figures_fingerprint(D), "html_sha256": issuance.sha256(page_html)}))
         return
-    path = make_report(args.user, args.out)
+    path = make_report(args.user, args.out, donation=args.donation)
     print(f"Report saved: {path}")
 
 
