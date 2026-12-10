@@ -3,6 +3,26 @@
 Every version of Reoa's code (tool version) and of what it counts (method version). Each entry says which
 figures a change affects. Versions are recorded in every data file's metadata, every run record and every report.
 
+## Tool 2.10.0 · Method M4 · unreleased (hosting branch)
+
+- **Hosted mode** (`hosting.py`, HOSTING_PLAN.md): Reoa can run as a website on a server. Off unless config.json
+  turns it on; on a PC nothing changes.
+  - **Logins:** sign-up requests that admins approve or reject; roles member, admin and one super admin; donor
+    logins that see only their own donation (`accounts.py`, `hosted.py`, `web_pages.py`).
+  - **Admin-only:** crawls, donations and the gap finder's runs.
+  - **Public:** only the login pages and `/verify`, which checks whether a PDF (or a report ID) was issued by Reoa.
+  - **Emails** (`mailer.py`): sign-up requests to admins, decisions, password links, failed scheduled jobs.
+  - **Schedule on a server** (`schedule.py`, `python install.py --linux`): systemd timers in place of Windows tasks.
+  - **Moving the data** (`bundle.py`): every saved crawl, the archive and the registers, checked file by file.
+- **Method M4:** view counts have their own rotation, `VIEWS_ROTATION_DAYS` (2 days), and the files waiting
+  longest are updated first; files not reached in a run come first in the next.
+  - **Paced runs:** `tracker.py --views --until HH:MM` spreads a run over a time window, at most 120 requests a
+    minute, and pauses while a crawl runs.
+  - **Figures affected:** none of the counts change, only how soon they are complete. File requests per file are at
+    most a few days behind instead of up to a month, and the project's per-day totals are complete sooner.
+  - **On a PC:** without `--until`, the daily views job now updates every file that is due (about half the files a
+    day, several hours) instead of a thirtieth. Keep the PC version on M3 until the server takes over.
+
 ## Tool 2.9.0 · Method M3 · 2026-12-09
 
 - **Image donations** (new **Donations** page, `#/donations`): organisations' image donations, each kept under one

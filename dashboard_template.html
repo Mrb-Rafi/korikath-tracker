@@ -1773,7 +1773,7 @@ function renderViews(V) {
     thumbnails included, from Wikimedia's media request statistics (which start in January 2015). <b>Not flagged as automated</b> is the part Wikimedia doesn't
     classify as coming from bots or crawlers (some automated traffic can remain); a request is not the same as a person looking.` +
     (partial ? ` <b>The history is still being collected: ${fmt(V.with_history)} of ${fmt(V.files)} files so far${V.running ? " (in progress)" : ""}.</b>` : "") +
-    ` Each day a thirtieth of the files is brought up to date, so every file is updated once a month.` +
+    ` Each file's counts are brought up to date every few days, the longest-waiting files first.` +
     ` <b>All totals here cover ${period}</b>, complete months that every file has been counted through` +
     (V.after_cutoff && V.after_cutoff[0] ? `; the ${fmt(V.after_cutoff[0])} file requests counted since then are partial and not included until every file has been counted through that month.` : ".");
   $("viewsKpis").innerHTML =
@@ -3064,7 +3064,7 @@ async function loadSchedule() {
     if (next && DATA && DATA.snapshot) {
       $("ncCrawls").textContent = `Last crawl ${when(DATA.snapshot.taken_at)} · next: ${next.mode === "full" ? "full crawl" : "quick check"} ${when(next.next)}`;
     }
-    el.innerHTML = tasks.map(t => `<div class="item"><b>${t.mode === "full" ? "Full crawl" : "Quick check"}</b>: ${days[t.mode]}${t.state === "Disabled" ? " (disabled)" : ""}<br>
+    el.innerHTML = tasks.map(t => `<div class="item"><b>${t.mode === "full" ? "Full crawl" : "Quick check"}</b>: ${t.days || days[t.mode]}${t.state === "Disabled" ? " (disabled)" : ""}<br>
       ${t.usage ? "then an on-wiki usage check<br>" : ""}Next: ${t.next ? when(t.next) : "—"}${t.last ? `<br>Last: ${when(t.last)}${result(t)}` : ""}</div>`).join("");
   } catch (e) {
     el.textContent = "Couldn't read the schedule.";

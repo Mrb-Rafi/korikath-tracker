@@ -1,4 +1,4 @@
-"""Set up Reoa on this PC (run again if you move this folder):
+"""Set up Reoa on this PC (run again if you move this folder), or on a Linux server with --linux (see below):
 
   - "Reoa" shortcut on the Desktop and in the Start menu, which opens the dashboard
   - Windows scheduled tasks: full crawl every Monday, quick check the other days, both 9:00 AM,
@@ -111,7 +111,40 @@ Task 'Reoa (daily views)' '-u tracker.py --views --log logs\views.log' $every '{
 """))
 
 
+def install_linux(argv):
+    """On a Linux server: write Reoa's systemd units (schedule.py) and start them. Run as root, e.g.
+        sudo python3 install.py --linux --user reoa
+    With --print, only show the units."""
+    import argparse
+    import os
+    import schedule
+    ap = argparse.ArgumentParser(description="Set up Reoa's website and schedule on a Linux server (systemd).")
+    ap.add_argument("--linux", action="store_true")
+    ap.add_argument("--user", default="reoa", help="the account Reoa runs as (it must own Reoa's folder)")
+    ap.add_argument("--python", default=sys.executable)
+    ap.add_argument("--dest", default="/etc/systemd/system")
+    ap.add_argument("--print", action="store_true", help="only print the units")
+    a = ap.parse_args(argv)
+    files = schedule.units(BASE, a.python, a.user)
+    if a.print:
+        for name, text in files.items():
+            print(f"# ---- {name}\n{text}")
+        return
+    if os.geteuid() != 0:
+        sys.exit("Run this as root (sudo), or add --print to see the units.")
+    for name, text in files.items():
+        (Path(a.dest) / name).write_text(text, encoding="utf-8")
+        print(f"  wrote {Path(a.dest) / name}")
+    timers = [f"{j.unit}.timer" for j in schedule.JOBS]
+    subprocess.run(["systemctl", "daemon-reload"], check=True)
+    subprocess.run(["systemctl", "enable", "--now", f"{schedule.PREFIX}-web.service", *timers], check=True)
+    subprocess.run(["systemctl", "list-timers", f"{schedule.PREFIX}-*"])
+
+
 if __name__ == "__main__":
+    if "--linux" in sys.argv:
+        install_linux(sys.argv[1:])
+        sys.exit()
     write_icon()
     print(f"Icon: {ICON}")
     make_shortcuts()

@@ -40,3 +40,7 @@ t.pdf
 
 # Image donations register: data, may hold organisations' details and notes
 donations.json
+
+# Hosted mode: the server's accounts and mail password (hosting.py, accounts.py)
+accounts.sqlite*
+secrets.json

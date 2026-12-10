@@ -67,7 +67,7 @@ UTC = timezone.utc  # every time Reoa stores or shows is UTC
 from methodology import (  # noqa: E402
     IMAGE_EXTS, MEDIA_KINDS, BRANDS, PHONE_BRANDS, CAMERA_BRANDS, SCANNER_BRANDS,
     ASSESS_CATS, MAIN_PAGE_KINDS, ASSESS_NAMES, DAY_TEMPLATE, MOTD_PAGE, POTD_PAGE,
-    NOT_MAIN_PAGE, MONTH_NAMES, VIEWS_FROM, QUICK_CHECK_OVERLAP, ROTATION_DAYS, CATCH_ALL_SHARE,
+    NOT_MAIN_PAGE, MONTH_NAMES, VIEWS_FROM, QUICK_CHECK_OVERLAP, ROTATION_DAYS, VIEWS_ROTATION_DAYS, CATCH_ALL_SHARE,
     WRONG_CLOCK_EARLIEST_GAP_DAYS, WRONG_CLOCK_BEFORE_YEAR, ATTRIBUTION_OVERLAP)
 
 NS_FILE = 6
@@ -1157,18 +1157,20 @@ AQS_HOST = "wikimedia.org"
 
 class ViewsAPI:
     """Wikimedia's media request statistics (how often each file is loaded). Its access policy asks for
-    one request at a time, and allows an identified tool 200 a minute; this never goes faster than 180."""
+    one request at a time, and allows an identified tool 200 a minute; this never goes faster than 180.
+    In a paced run (ViewsPace) it goes slower still, as slow as the time window allows."""
 
     def __init__(self, user_agent):
         self.user_agent = user_agent
         self.conn = None
         self.requests = 0
         self.last = 0.0
+        self.interval = 1 / 3  # seconds between requests (180 a minute)
 
     def items(self, path):
         offline_since, refusals = None, 0
         while True:
-            wait = self.last + 1 / 3 - time.monotonic()
+            wait = self.last + self.interval - time.monotonic()
             if wait > 0:
                 time.sleep(wait)
             self.last = time.monotonic()
@@ -1230,12 +1232,65 @@ def write_views_status(**status):
             time.sleep(0.2)
 
 
-def update_views(files, user_agent, progress=None, rebuild_every=500):
+class ViewsPace:
+    """A views run spread over a time window, for a server that has the whole day (HOSTING_PLAN.md, section 1a).
+
+    Before each file: if the window has ended, stop (what's left comes first next time); while a crawl is running,
+    wait (checked once a minute, so the crawls never compete with this job); otherwise set the pace so the work
+    left just fills the time left, never faster than MAX_PER_MINUTE (60% of what Wikimedia allows) and never
+    slower than one request every MAX_INTERVAL seconds."""
+
+    MAX_PER_MINUTE = 120
+    MAX_INTERVAL = 10.0
+    CHECK_CRAWL_EVERY = 60
+
+    def __init__(self, deadline, lock_file=None):
+        self.deadline = deadline  # epoch seconds
+        self.lock_file = lock_file or LOCK_FILE
+        self.checked_at = None
+        self.crawl = False
+        self.paused_seconds = 0.0
+
+    def crawl_running(self):
+        if self.checked_at is None or time.monotonic() - self.checked_at >= self.CHECK_CRAWL_EVERY:
+            self.checked_at = time.monotonic()
+            self.crawl = not _lock_free(self.lock_file)
+        return self.crawl
+
+    def go_on(self, v, requests_left, on_pause=None):
+        while True:
+            if time.time() >= self.deadline:
+                return False
+            if not self.crawl_running():
+                break
+            if on_pause:
+                on_pause()
+            wait = min(30.0, max(self.deadline - time.time(), 0))
+            time.sleep(wait)
+            self.paused_seconds += wait
+            self.checked_at = None
+        left = max(self.deadline - time.time(), 1.0)
+        v.interval = min(max(left / max(requests_left, 1), 60 / self.MAX_PER_MINUTE), self.MAX_INTERVAL)
+        return True
+
+
+def views_deadline(hhmm, now=None):
+    """Epoch seconds of the next HH:MM (UTC) after `now`: the end of a paced views run started with --until."""
+    h, _, m = hhmm.partition(":")
+    now = now or datetime.now(timezone.utc)
+    end = now.replace(hour=int(h), minute=int(m or 0), second=0, microsecond=0)
+    if end <= now:
+        end += timedelta(days=1)
+    return end.timestamp()
+
+
+def update_views(files, user_agent, progress=None, rebuild_every=500, pace=None):
     """Bring view counts up to date. Files without a history get their monthly history since 2015, up to
-    the end of last month (the one-time fill, also for new and renamed files). Then the files of today's
-    thirtieth (by page id) get their daily counts since they were last updated, so every file is brought
-    up to date once in 30 days and the project gets per-day totals. Two requests per file: all views and
+    the end of last month (the one-time fill, also for new and renamed files). Then every file that has gone
+    VIEWS_ROTATION_DAYS days without an update gets its daily counts since it was last updated, the
+    longest-waiting first, so the project gets per-day totals. Two requests per file: all views and
     human views (all = human + automated). Saves as it goes, so it can stop and continue any time.
+    With `pace` (ViewsPace) the run is spread over a time window and stops at its end.
 
     views.json.gz: {"files": {page id: [title used, counted up to (YYYY-MM-DD), {month: [all, human]}]},
                     "daily": {day: [all, human, files counted that day]}}"""
@@ -1247,17 +1302,21 @@ def update_views(files, user_agent, progress=None, rebuild_every=500):
     upto = today - timedelta(days=2)  # a day's counts are complete a day or two later
     history = [pid for pid in files if pid not in vf or vf[pid][0] != files[pid]["title"]]
     in_history = set(history)
-    slice_ = int(time.time() // 86400) % ROTATION_DAYS
-    rotation = [pid for pid in files if pid in vf and pid not in in_history and int(pid) % ROTATION_DAYS == slice_
-                and vf[pid][1] < upto.isoformat()]
+    due = (upto - timedelta(days=VIEWS_ROTATION_DAYS)).isoformat()  # counted through this day or earlier
+    rotation = sorted((pid for pid in files if pid in vf and pid not in in_history and vf[pid][1] <= due),
+                      key=lambda pid: (vf[pid][1], int(pid)))
     total = len(history) + len(rotation)
-    print(f"View counts: {len(history):,} file(s) need their history, {len(rotation):,} in today's daily update.")
+    print(f"View counts: {len(history):,} file(s) need their history, {len(rotation):,} are due for their daily "
+          f"update (counted through {due} or earlier).")
+    if pace:
+        print(f"Paced run until {datetime.fromtimestamp(pace.deadline, timezone.utc):%Y-%m-%d %H:%M} UTC, at most "
+              f"{pace.MAX_PER_MINUTE} requests a minute, pausing while a crawl runs.")
     done, built, last = 0, None, [0.0]
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
-    def status(running=True):
+    def status(running=True, paused=False):
         write_views_status(running=running, started_at=started, done=done, total=total,
-                           history=len(history), daily=len(rotation), built=built)
+                           history=len(history), daily=len(rotation), built=built, paused=paused)
 
     def tick():
         nonlocal done, built
@@ -1274,8 +1333,14 @@ def update_views(files, user_agent, progress=None, rebuild_every=500):
             status()
 
     status()
+
+    def go_on():
+        if pace is None:
+            return True
+        return pace.go_on(v, 2 * (total - done), on_pause=lambda: status(paused=True))
+
     try:
-        _fetch_views(v, files, vf, daily, history, rotation, hist_end, upto, tick)
+        finished = _fetch_views(v, files, vf, daily, history, rotation, hist_end, upto, tick, go_on)
     except BaseException:
         # Each file's figures are added only once both its requests have succeeded, so what's in memory is
         # consistent: keep it, so the next run continues from here instead of from the last 500-file save.
@@ -1286,12 +1351,20 @@ def update_views(files, user_agent, progress=None, rebuild_every=500):
     save_json(VIEWS_FILE, data, compact=True)
     built = build_dashboard() if rebuild_every else built
     status(running=False)
-    print(f"View counts updated: {len(history):,} histories, {len(rotation):,} daily updates, {v.requests:,} requests.")
+    print(f"View counts updated: {done:,} of {total:,} files ({len(history):,} needed their history), "
+          f"{v.requests:,} requests.")
+    if not finished:
+        print(f"The time window ended: {total - done:,} file(s) left; they come first next time.")
+    if pace and pace.paused_seconds:
+        print(f"Paused {pace.paused_seconds / 60:,.0f} min while crawls ran.")
     return len(history), len(rotation)
 
 
-def _fetch_views(v, files, vf, daily, history, rotation, hist_end, upto, tick):
+def _fetch_views(v, files, vf, daily, history, rotation, hist_end, upto, tick, go_on=lambda: True):
+    """Returns False when go_on stopped it before the end (a paced run's window ended)."""
     for pid in history:
+        if not go_on():
+            return False
         title = files[pid]["title"]
         old = vf.get(pid)
         months = old[2] if old else {}  # a renamed file keeps the months counted under its old name
@@ -1304,6 +1377,8 @@ def _fetch_views(v, files, vf, daily, history, rotation, hist_end, upto, tick):
         tick()
 
     for pid in rotation:
+        if not go_on():
+            return False
         title, until, months = vf[pid]
         start = date.fromisoformat(until) + timedelta(days=1)
         per_day = {}
@@ -1324,6 +1399,7 @@ def _fetch_views(v, files, vf, daily, history, rotation, hist_end, upto, tick):
             d += timedelta(days=1)
         vf[pid][1] = upto.isoformat()
         tick()
+    return True
 
 
 def category_subtrees(snapshot):
@@ -2126,6 +2202,8 @@ def main():
     mode.add_argument("--usage-only", action="store_true",
                       help="only check where the files of the latest crawl are used on other wikis")
     ap.add_argument("--usage", action="store_true", help="after the crawl, also check on-wiki usage")
+    ap.add_argument("--until", metavar="HH:MM", help="with --views: spread the run until this time (UTC), pausing "
+                                                     "while a crawl runs; what's left comes first next time")
     ap.add_argument("--log", help="append all output to this file (used by the scheduled task)")
     args = ap.parse_args()
     if args.version:
@@ -2208,7 +2286,8 @@ def dispatch(args):
                     last[0] = time.monotonic()
                     print(f"  {done:,} / {total:,} files")
 
-            update_views(snap["files"], config["user_agent"], progress)
+            pace = ViewsPace(views_deadline(args.until)) if args.until else None
+            update_views(snap["files"], config["user_agent"], progress, rebuild_every=5000 if pace else 500, pace=pace)
         return
     if args.details_only:
         lock = try_lock()

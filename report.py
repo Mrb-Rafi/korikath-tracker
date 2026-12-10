@@ -1366,7 +1366,8 @@ def appendices(m, D):
         "the edit that caused each change is looked up (D03, D11).",
         "Upload dates, uploaders, media types, locations and camera metadata are looked up once per file and re-checked "
         f"on a rolling basis (each day 1/{methodology.ROTATION_DAYS} of the files, so every file once a month). On-wiki usage and assessments are "
-        "checked after every crawl. File requests are collected per file from Wikimedia's media request statistics and "
+        "checked after every crawl. File requests are collected per file from Wikimedia's media request statistics, "
+        f"each file's daily counts brought up to date every {methodology.VIEWS_ROTATION_DAYS} days or so, and "
         "totalled to a common cutoff month (D12).",
         "All figures in this report are computed from those saved data files by Reoa's code at the version on the "
         "cover; the same code and data regenerate them exactly.",

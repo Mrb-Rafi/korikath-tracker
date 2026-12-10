@@ -20,8 +20,8 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 
-METHOD_VERSION = "M3"
-METHOD_DATE = "2026-12-09"
+METHOD_VERSION = "M4"
+METHOD_DATE = "2026-12-10"
 
 # ------------------------------------------------------------------------------------------------ parameters
 
@@ -30,7 +30,10 @@ QUICK_CHECK_OVERLAP = timedelta(hours=1)  # a quick check / assessment check als
                                           # before the previous run started, so nothing added around then is missed
 ROTATION_DAYS = 30                        # 1/30 of the files are re-checked each day: locations, current size (a
                                           # new version gets its camera data looked up again), upload date and
-                                          # uploader, and daily view counts. Every file is re-checked once a month.
+                                          # uploader. Every file is re-checked once a month.
+VIEWS_ROTATION_DAYS = 2                   # a file's daily view counts are brought up to date once it has gone this
+                                          # many days without an update, the longest-waiting files first; any not
+                                          # reached in a day's run come first the next day
 CATCH_ALL_SHARE = 0.25                    # a category directly holding more than this share of all files is a
                                           # "catch-all" (All images, Uploaded via Campaign, ...): left out of
                                           # per-uploader category lists only

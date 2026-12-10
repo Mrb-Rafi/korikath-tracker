@@ -6,9 +6,14 @@ start tracker.py in the background. Only this computer can connect (127.0.0.1). 
 server closes itself after IDLE_MINUTES with no dashboard open.
 
     pythonw server.py      start (or reuse) the server and open the dashboard
+
+Hosted mode (config.json "hosting", see hosting.py and HOSTING_PLAN.md): the same server runs as a website behind
+a web front end that adds HTTPS. Logins, sign-up and approval, admin-only actions and the public report check are
+in hosted.py; the server stays up and opens no browser. Without that setting nothing here changes.
 """
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -25,12 +30,17 @@ sys.path.insert(0, str(BASE))
 import donations  # noqa: E402
 import exports  # noqa: E402
 import gaps_jobs  # noqa: E402
+import hosting  # noqa: E402
 import report  # noqa: E402
 import top_viewed  # noqa: E402
 import tracker  # noqa: E402
 import user_files  # noqa: E402
 
-PORT = 8777
+HOSTED = hosting.enabled()
+if HOSTED:
+    import hosted  # noqa: E402
+BIND = hosting.settings()["bind"] if HOSTED else "127.0.0.1"
+PORT = int(hosting.settings()["port"]) if HOSTED else 8777
 DONATIONS_LOCK = threading.Lock()  # one change of the donations register at a time
 URL = f"http://127.0.0.1:{PORT}/"
 IDLE_MINUTES = 30
@@ -60,6 +70,13 @@ def pythonw():
 
 def scheduled_tasks():
     """Next and last run of the Windows scheduled tasks (cached for a minute)."""
+    if os.name != "nt":
+        # On a server the schedule is systemd's (schedule.py, HOSTING_PLAN.md section 1).
+        if time.monotonic() - schedule_cache["at"] < 60 and schedule_cache["data"] is not None:
+            return schedule_cache["data"]
+        import schedule
+        schedule_cache.update(at=time.monotonic(), data=schedule.status())
+        return schedule_cache["data"]
     if time.monotonic() - schedule_cache["at"] < 60 and schedule_cache["data"] is not None:
         return schedule_cache["data"]
     ps = (f"Get-ScheduledTask -TaskName '{TASK_PREFIX}*' -ErrorAction SilentlyContinue | ForEach-Object {{ "
@@ -89,15 +106,25 @@ def start_crawl(mode):
     # Mark it as starting at once so the page reacts before tracker.py has loaded.
     tracker.write_status(running=True, phase="starting", mode=mode, categories=0, files=0,
                          started_at=time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()))
-    subprocess.Popen([pythonw(), "-u", str(BASE / "tracker.py"), *CRAWL_ARGS[mode], "--log", "logs\\manual.log"],
-                     cwd=BASE, creationflags=DETACHED | NO_WINDOW, close_fds=True,
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if os.name == "nt":
+        subprocess.Popen([pythonw(), "-u", str(BASE / "tracker.py"), *CRAWL_ARGS[mode], "--log", "logs\\manual.log"],
+                         cwd=BASE, creationflags=DETACHED | NO_WINDOW, close_fds=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:  # Linux server: its own session, so the crawl outlives a restart of the server
+        subprocess.Popen([sys.executable, "-u", str(BASE / "tracker.py"), *CRAWL_ARGS[mode], "--log",
+                          str(Path("logs") / "manual.log")], cwd=BASE, start_new_session=True, close_fds=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return True
 
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
+
+    def end_headers(self):
+        if HOSTED:
+            hosted.security_headers(self)
+        super().end_headers()
 
     def send(self, code, body, ctype="application/json"):
         if isinstance(body, (dict, list)):
@@ -113,6 +140,15 @@ class Handler(BaseHTTPRequestHandler):
         global last_request
         last_request = time.monotonic()
         path = self.path.split("?", 1)[0]
+        if not HOSTED:
+            return self.get(path)
+        try:
+            if not hosted.handle_get(self, path):
+                return self.get(path)
+        finally:
+            hosted.pdf_done(self)
+
+    def get(self, path):
         if path == "/api/ping":
             return self.send(200, {"app": "reoa"})
         if path == "/api/info":
@@ -133,6 +169,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, b"", ctype)
                 return self.send(404, {"error": "not found"})
             body = f.read_bytes()
+            if HOSTED and name == "dashboard.html":
+                body = hosted.dashboard(self, body)
             if name.endswith(".csv"):
                 # Download with a recognisable name instead of showing it in the browser.
                 self.send_response(200)
@@ -304,11 +342,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         global last_request
         last_request = time.monotonic()
+        path = self.path.split("?", 1)[0]
+        if not HOSTED:
+            return self.post(path)
+        try:
+            if not hosted.handle_post(self, path):
+                return self.post(path)
+        finally:
+            hosted.pdf_done(self)
+
+    def post(self, path):
         # The custom header can't be sent by another website without a CORS preflight, which this
         # server never approves, so only the dashboard itself can start crawls.
         if self.headers.get("X-Reoa") != "1":
             return self.send(403, {"error": "forbidden"})
-        path = self.path.split("?", 1)[0]
         if path == "/api/export.pdf":
             return self.send_export()
         if path == "/api/gaps/run":
@@ -334,7 +381,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def already_running():
     try:
-        with urllib.request.urlopen(URL + "api/ping", timeout=2) as r:
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/ping", timeout=2) as r:
             return json.load(r).get("app") == "reoa"
     except Exception:
         return False
@@ -349,6 +396,14 @@ def watch_idle(server):
 
 
 def main():
+    if HOSTED:
+        # A website: always on (systemd restarts it if it stops), no browser, no idle shutdown.
+        if not tracker.DASHBOARD_FILE.exists():
+            tracker.build_dashboard()
+        server = ThreadingHTTPServer((BIND, PORT), Handler)
+        print(f"Reoa (hosted) listening on {BIND}:{PORT}", flush=True)
+        server.serve_forever()
+        return
     open_browser = "--no-browser" not in sys.argv
     if already_running():
         if open_browser:
