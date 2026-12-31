@@ -79,7 +79,7 @@ def scheduled_tasks():
         if isinstance(data, dict):
             data = [data]
         for t in data:
-            t["mode"] = "full" if "--full" in (t.get("args") or "") else "quick"
+            t["mode"] = next((m for m in ("full", "views") if f"--{m}" in (t.get("args") or "")), "quick")
             t["usage"] = "--usage" in (t.get("args") or "")
     except Exception:
         data = []
