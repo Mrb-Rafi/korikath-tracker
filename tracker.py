@@ -2166,13 +2166,18 @@ def _run(config, started, base, force_full, usage=False):
 
 
 def keep_awake():
-    """Ask Windows not to go to sleep while this job runs (a sleeping PC stalls crawls and the long
+    """Ask Windows (or the Linux desktop, linux.py) not to go to sleep while this job runs (a sleeping PC stalls crawls and the long
     view-count fill). The screen may still turn off, closing the lid or pressing the power button still
     sleeps the PC, and the request ends by itself when the process does."""
     if sys.platform == "win32":
         import ctypes
         ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
         ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
+    elif sys.platform == "linux":
+        import hosting
+        if not hosting.enabled():  # a server doesn't sleep
+            import linux
+            linux.keep_awake()
 
 
 def main():

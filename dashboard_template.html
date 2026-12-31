@@ -193,6 +193,9 @@
     font-size: 14px; color: var(--text); text-decoration: none; }
   .mini:hover { text-decoration: none; filter: brightness(0.98); }
   .mini.running { background: var(--accent-soft); }
+  .mini .grow { flex: 1; min-width: 0; }
+  .mini .progress { display: block; height: 8px; border-radius: 4px; background: var(--surface); margin-top: 6px; overflow: hidden; }
+  .mini .progress span { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width .6s ease; }
   .mini.stalled { background: var(--warn-soft); }
   .mini.failed { background: var(--danger-soft); }
   .mini .pulse { margin-top: 0; }
@@ -400,6 +403,7 @@
   <!-- Overview: headline numbers, removals, and how the project has grown -->
   <div id="page-home">
     <div id="miniStatus" aria-live="polite"></div>
+    <div id="viewsMini" aria-live="polite"></div>
     <section>
       <h2>Key figures</h2>
       <div class="kpis" id="kpis"></div>
@@ -835,6 +839,7 @@
     <h2 class="part-title" id="sec-crawls">Crawls</h2>
     <section>
       <div id="status" aria-live="polite"></div>
+      <div id="viewsCrawls" aria-live="polite"></div>
       <div class="crawl-grid">
         <div class="crawl-actions">
           <button type="button" class="btn primary" id="startQuick" data-mode="quick">Start quick check</button>
@@ -3056,7 +3061,7 @@ async function loadSchedule() {
   try {
     const info = await (await fetch("/api/info")).json();
     const tasks = (info.schedule || []).sort((a, b) => (a.mode === "full" ? -1 : 1));
-    if (!tasks.length) { el.innerHTML = "No scheduled crawls are set up. Run <code>python install.py</code> to add them."; return; }
+    if (!tasks.length) { el.innerHTML = "No scheduled crawls are set up. Run <code>python install.py</code> (on Linux, <code>python3 install.py</code>) to add them."; return; }
     const days = {full: "Every Monday", quick: "Every day except Monday"};
     const result = (t) => !t.last ? "" : t.result === 0 ? " · last run OK" : t.result === 267009 ? " · running now"
       : ` · last run ended with code ${t.result}`;
@@ -3207,12 +3212,12 @@ function estimate(s) {
   return timeLeft(pct, left);
 }
 
-// Live progress of the views job on the Views page, and a prompt when newer counts have been built
+// Live progress of the views job on the Reach, Overview and Crawls pages, and on Reach a prompt when newer counts have been built
 // (rather than reloading the page while someone is reading it).
 function renderViewsLive() {
   const S = window.VIEWS_STATUS, el = $("viewsLive");
   if (!el) return;
-  let html = "";
+  let html = "", mini = "", box = "";
   const fresh = S && Date.now() - Date.parse(S.updated_at) < 5 * 60 * 1000;
   const newer = S && S.built && DATA && S.built !== DATA.generated_at && Date.parse(S.built) > Date.parse(DATA.generated_at);
   const refresh = newer ? `<div class="small" style="margin-top:6px"><b>Newer file-request counts are ready.</b>
@@ -3224,14 +3229,20 @@ function renderViewsLive() {
     const leftText = left == null ? "estimating time left…" : left < 3600 ? `about ${Math.max(1, Math.round(left / 60))} min left`
       : `about ${(left / 3600).toFixed(left < 36000 ? 1 : 0)} hours left while the PC is on`;
     const what = S.history ? "Collecting file-request history" : "Updating today's file-request counts";
-    html = `<div class="status running"><span class="pulse"></span><div><b>${what}: ${fmt(S.done)} of ${fmt(S.total)} files</b>
-      <div class="progress" role="progressbar" aria-valuenow="${Math.round(pct * 100)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${(pct * 100).toFixed(1)}%"></span></div>
+    const bar = (tag) => `<${tag} class="progress" role="progressbar" aria-label="View counts" aria-valuenow="${Math.round(pct * 100)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${(pct * 100).toFixed(1)}%"></span></${tag}>`;
+    const live = (note) => `<div class="status running"><span class="pulse"></span><div><b>${what}: ${fmt(S.done)} of ${fmt(S.total)} files</b>
+      ${bar("div")}
       <div class="small"><b class="eta">${Math.round(pct * 100)}% · ${leftText}</b></div>
-      <div class="small">The figures below are rebuilt every 500 files.</div>${refresh}</div></div>`;
+      <div class="small">${note}</div></div></div>`;
+    html = live(`The figures below are rebuilt every 500 files.${refresh}`);
+    box = live(`This is the daily view-count job. It runs in the background; the counts are in the <a href="#/reach/file-requests">File requests</a> section.`);
+    mini = `<a class="mini running" href="#/reach/file-requests"><span class="pulse"></span><span class="grow"><b>${what}</b> · ${fmt(S.done)} of ${fmt(S.total)} files · ${Math.round(pct * 100)}% · ${leftText}${bar("span")}</span></a>`;
   } else if (newer) {
     html = `<div class="notice">${refresh}</div>`;
   }
   el.innerHTML = html;
+  $("viewsMini").innerHTML = mini;
+  $("viewsCrawls").innerHTML = box;
 }
 
 function pollStatus() {

@@ -1396,7 +1396,7 @@ def appendices(m, D):
     import provenance
     state = m.get("state_files") or {}
     rows = [[esc(rel), f'<span class="mono">{esc(h[:16])}…</span>'] for rel, h in sorted(state.items())
-            if not rel.endswith((".py", ".html", ".md", ".bat")) and not rel.startswith(("logs/", "runs/", "snapshots/", "reports/"))]
+            if not rel.endswith((".py", ".html", ".md", ".bat", ".sh")) and not rel.startswith(("logs/", "runs/", "snapshots/", "reports/"))]
     srcs = [[esc(name), esc(src)] for _p, name, src, _d in provenance.DATASETS]
     out.append(section("Appendix D. Provenance", f"<p>Archive state <b>{esc(m['archive_state'])}</b>, SHA-256 "
         f'<span class="mono">{esc(m["archive_state_sha256"])}</span>. Figures fingerprint <span class="mono">'

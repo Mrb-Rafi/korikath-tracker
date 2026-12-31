@@ -48,7 +48,7 @@ FORMAT = 1
 DATA_PATTERNS = ["*.json", "*.json.gz", "*.csv", "snapshots/*.json.gz", "*.meta", "snapshots/*.meta", "reports/*.json", "reports/*.meta",
                  "logs/*.log", "runs/*.json", "published/*.jsonl", "published/*.csv", "published/*.md",
                  "published/manifests/*.json", "validation/petscan/*.json"]
-CODE_PATTERNS = ["*.py", "dashboard_template.html", "run.bat", "*.md", "methodology_versions.json"]
+CODE_PATTERNS = ["*.py", "dashboard_template.html", "run.bat", "run.sh", "*.md", "methodology_versions.json"]
 EXCLUDE_SUFFIXES = (".tmp", ".lock")
 
 

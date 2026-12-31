@@ -5,7 +5,7 @@ here instead, and its "Start quick check" / "Start full crawl" buttons ask this 
 start tracker.py in the background. Only this computer can connect (127.0.0.1). The
 server closes itself after IDLE_MINUTES with no dashboard open.
 
-    pythonw server.py      start (or reuse) the server and open the dashboard
+    pythonw server.py      start (or reuse) the server and open the dashboard (Linux: python3 server.py)
 
 Hosted mode (config.json "hosting", see hosting.py and HOSTING_PLAN.md): the same server runs as a website behind
 a web front end that adds HTTPS. Logins, sign-up and approval, admin-only actions and the public report check are
@@ -13,7 +13,6 @@ in hosted.py; the server stays up and opens no browser. Without that setting not
 """
 
 import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -69,14 +68,8 @@ def pythonw():
 
 
 def scheduled_tasks():
-    """Next and last run of the Windows scheduled tasks (cached for a minute)."""
-    if os.name != "nt":
-        # On a server the schedule is systemd's (schedule.py, HOSTING_PLAN.md section 1).
-        if time.monotonic() - schedule_cache["at"] < 60 and schedule_cache["data"] is not None:
-            return schedule_cache["data"]
-        import schedule
-        schedule_cache.update(at=time.monotonic(), data=schedule.status())
-        return schedule_cache["data"]
+    """Next and last run of the scheduled tasks (cached for a minute): on a server, schedule.py's systemd timers
+    (HOSTING_PLAN.md section 1); on a PC, Windows' tasks or, on Linux, linux.py's user timers."""
     if time.monotonic() - schedule_cache["at"] < 60 and schedule_cache["data"] is not None:
         return schedule_cache["data"]
     ps = (f"Get-ScheduledTask -TaskName '{TASK_PREFIX}*' -ErrorAction SilentlyContinue | ForEach-Object {{ "
@@ -86,14 +79,22 @@ def scheduled_tasks():
           "last = if ($i.LastRunTime -and $i.LastRunTime.Year -gt 2000) { $i.LastRunTime.ToUniversalTime().ToString('o') } else { $null }; "
           "result = $i.LastTaskResult } } | ConvertTo-Json -Compress")
     try:
-        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
-                             timeout=30, creationflags=NO_WINDOW).stdout.strip()
-        data = json.loads(out) if out else []
+        if HOSTED:
+            import schedule
+            data = schedule.status()
+        elif sys.platform == "win32":
+            out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                                 timeout=30, creationflags=NO_WINDOW).stdout.strip()
+            data = json.loads(out) if out else []
+        else:
+            import linux
+            data = linux.scheduled_tasks()
         if isinstance(data, dict):
             data = [data]
         for t in data:
-            t["mode"] = "full" if "--full" in (t.get("args") or "") else "quick"
-            t["usage"] = "--usage" in (t.get("args") or "")
+            if "args" in t:  # schedule.py gives the mode and usage itself
+                t["mode"] = "full" if "--full" in (t["args"] or "") else "quick"
+                t["usage"] = "--usage" in (t["args"] or "")
     except Exception:
         data = []
     schedule_cache.update(at=time.monotonic(), data=data)
@@ -106,14 +107,11 @@ def start_crawl(mode):
     # Mark it as starting at once so the page reacts before tracker.py has loaded.
     tracker.write_status(running=True, phase="starting", mode=mode, categories=0, files=0,
                          started_at=time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()))
-    if os.name == "nt":
-        subprocess.Popen([pythonw(), "-u", str(BASE / "tracker.py"), *CRAWL_ARGS[mode], "--log", "logs\\manual.log"],
-                         cwd=BASE, creationflags=DETACHED | NO_WINDOW, close_fds=True,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    else:  # Linux server: its own session, so the crawl outlives a restart of the server
-        subprocess.Popen([sys.executable, "-u", str(BASE / "tracker.py"), *CRAWL_ARGS[mode], "--log",
-                          str(Path("logs") / "manual.log")], cwd=BASE, start_new_session=True, close_fds=True,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Either way the crawl outlives the server.
+    detached = {"creationflags": DETACHED | NO_WINDOW} if sys.platform == "win32" else {"start_new_session": True}
+    subprocess.Popen([pythonw(), "-u", str(BASE / "tracker.py"), *CRAWL_ARGS[mode], "--log", str(Path("logs") / "manual.log")],
+                     cwd=BASE, close_fds=True, **detached,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return True
 
 

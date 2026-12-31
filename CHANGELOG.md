@@ -13,6 +13,7 @@ figures a change affects. Versions are recorded in every data file's metadata, e
   - **Public:** only the login pages and `/verify`, which checks whether a PDF (or a report ID) was issued by Reoa.
   - **Emails** (`mailer.py`): sign-up requests to admins, decisions, password links, failed scheduled jobs.
   - **Schedule on a server** (`schedule.py`, `python install.py --linux`): systemd timers in place of Windows tasks.
+    A Linux PC keeps the PC schedule (`linux.py`, `python3 install.py`, see 2.9.1 below).
   - **Moving the data** (`bundle.py`): every saved crawl, the archive and the registers, checked file by file.
 - **Method M4:** view counts have their own rotation, `VIEWS_ROTATION_DAYS` (2 days), and the files waiting
   longest are updated first; files not reached in a run come first in the next.
@@ -22,6 +23,21 @@ figures a change affects. Versions are recorded in every data file's metadata, e
     most a few days behind instead of up to a month, and the project's per-day totals are complete sooner.
   - **On a PC:** without `--until`, the daily views job now updates every file that is due (about half the files a
     day, several hours) instead of a thirtieth. Keep the PC version on M3 until the server takes over.
+
+## Tool 2.9.2 · Method M3 · 2026-12-31
+
+- **View-count progress on more pages:** the progress bar of the daily view-count job, until now only on Reach → File requests,
+  is also on the Overview and the Crawls page while the job runs.
+
+No figure changed.
+
+## Tool 2.9.1 · Method M3 · 2026-12-31
+
+- **Reoa runs on Linux too**, with the same features, times and data files. `python3 install.py` adds the **Reoa**
+  shortcut to the applications menu and the Desktop, and sets up the same three scheduled tasks as systemd user timers
+  (`linux.py`). `run.sh` does what `run.bat` does. Nothing changes on Windows.
+
+No figure changed.
 
 ## Tool 2.9.0 · Method M3 · 2026-12-09
 

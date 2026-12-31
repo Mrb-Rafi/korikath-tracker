@@ -12,7 +12,7 @@ Requires Python 3.9+ and nothing else (standard library only).
 ## Open it
 
 Use the **Reoa** shortcut on the Desktop or in the Start menu (to pin it to the taskbar, right-click it in
-the Start menu → *Pin to taskbar*). It opens the dashboard in your browser. Opening it doesn't start a crawl.
+the Start menu → *Pin to taskbar*), or **Reoa** in the applications menu or on the Desktop on Linux. It opens the dashboard in your browser. Opening it doesn't start a crawl.
 
 **Issued reports: IDs, status, checks and verification.** Every PDF report Reoa makes is *issued* (the PDF copies of
 search results are data extracts, not reports; see **Downloading search results** below):
@@ -284,7 +284,7 @@ server (`server.py`, no window) and opens the dashboard through it at <http://12
 connect to it, and it closes itself after 30 minutes with no dashboard open. If you open `dashboard.html` directly
 from the folder, you can still read everything but the buttons and schedule are unavailable.
 
-While any Reoa job runs (crawl, usage check, lookups, view counts), it asks Windows not to go to sleep; the
+While any Reoa job runs (crawl, usage check, lookups, view counts), it asks Windows (or the Linux desktop) not to go to sleep; the
 screen can still turn off, closing the lid or the power button still sleep the PC, and normal sleep returns when the
 job ends. A sleeping PC would otherwise stall the job until it wakes.
 
@@ -292,7 +292,7 @@ job ends. A sleeping PC would otherwise stall the job until it wakes.
 files ("2026-10-23 16:28 UTC"), the PDF reports and their file names, and the saved data. Days and months (uploads per
 month, "new in the last 30 days", ...) are UTC days and months. Until 5 Nov 2026 Reoa showed Bangladesh time
 (UTC+6); the change is described in `CHANGELOG.md`. The scheduled tasks still run at 9:00 and 11:00 by the PC's own
-clock, since that is how Windows schedules them; the dashboard shows their times in UTC.
+clock, since that is how Windows and systemd schedule them; the dashboard shows their times in UTC.
 
 ## Versions, methods and where every number comes from
 
@@ -349,7 +349,7 @@ python archive.py snapshot --note "..."   record the current state by hand
 
 ## Automatic crawls
 
-Two Windows scheduled tasks run in the background (no window):
+These scheduled tasks run in the background (no window), as Windows scheduled tasks or, on Linux, systemd user timers:
 
 | Task | When | What |
 |---|---|---|
@@ -362,11 +362,19 @@ minutes). Commons has no feed of usage changes, so every check looks at every fi
 button on the Crawls page runs one on its own.
 
 If the PC is off or asleep at that time, the crawl runs as soon as it's next on (it waits up to 20 minutes for the
-internet connection). They run only while you're logged in to Windows. Only one crawl can run at a time; if two would
+internet connection). They run only while you're logged in. Only one crawl can run at a time; if two would
 overlap (a button press, or both catching up after the PC was off), the second one is skipped. Scheduled crawls log
 to `logs\scheduled.log`, button-started ones to `logs\manual.log`.
 
 Change or remove them in **Task Scheduler** (Start menu → Task Scheduler → Task Scheduler Library).
+
+On Linux:
+
+```
+systemctl --user list-timers 'reoa-*'            when each task runs next
+systemctl --user start reoa-quick --no-block     run one now (reoa-full, reoa-quick, reoa-views)
+systemctl --user disable --now reoa-views.timer  stop scheduling one (python3 install.py sets all three up again)
+```
 
 ## Quick check and full crawl
 
@@ -456,6 +464,8 @@ beyond that are marked "not looked up". To fill in changes from before this feat
 failed, run `python tracker.py --attribute`.
 
 ## Command line
+
+On Linux, type `python3` instead of `python`.
 
 ```
 python tracker.py             quick check
@@ -548,7 +558,8 @@ Copy `config.example.json` to `config.json` and fill in your own details. `confi
   download, e.g. `korikath_removed_files_2026-10-01_to_2026-10-26_downloaded_2026-10-26_1432.csv`
 - `usage_log.csv`, `usage_current.csv`: usage change log and current usage (downloadable from the dashboard)
 - `snapshots/`, `reports/`, `history.json`: the saved crawls. Keep them; each crawl compares against the newest snapshot.
-- `run.bat`: same as the shortcut
+- `run.bat`, `run.sh` (Linux): same as the shortcut
+- `linux.py`: the schedule, shortcuts and keep-awake request on Linux
 
 ## Licence
 
