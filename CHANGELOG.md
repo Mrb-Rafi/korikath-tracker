@@ -3,6 +3,13 @@
 Every version of Reoa's code (tool version) and of what it counts (method version). Each entry says which
 figures a change affects. Versions are recorded in every data file's metadata, every run record and every report.
 
+## Tool 2.9.2 · Method M3 · 2026-12-31
+
+- **View-count progress on more pages:** the progress bar of the daily view-count job, until now only on Reach → File requests,
+  is also on the Overview and the Crawls page while the job runs.
+
+No figure changed.
+
 ## Tool 2.9.1 · Method M3 · 2026-12-31
 
 - **Reoa runs on Linux too**, with the same features, times and data files. `python3 install.py` adds the **Reoa**
