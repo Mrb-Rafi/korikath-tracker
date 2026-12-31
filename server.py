@@ -93,7 +93,7 @@ def scheduled_tasks():
             data = [data]
         for t in data:
             if "args" in t:  # schedule.py gives the mode and usage itself
-                t["mode"] = "full" if "--full" in (t["args"] or "") else "quick"
+                t["mode"] = next((m for m in ("full", "views") if f"--{m}" in (t["args"] or "")), "quick")
                 t["usage"] = "--usage" in (t["args"] or "")
     except Exception:
         data = []

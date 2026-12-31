@@ -24,6 +24,13 @@ figures a change affects. Versions are recorded in every data file's metadata, e
   - **On a PC:** without `--until`, the daily views job now updates every file that is due (about half the files a
     day, several hours) instead of a thirtieth. Keep the PC version on M3 until the server takes over.
 
+## Tool 2.9.3 · Method M3 · 2026-12-31
+
+- **Scheduled crawls list:** the daily view-count job is now called "View counts"; it was listed as a second "Quick
+  check". The Overview's "next" crawl no longer counts that job as one.
+
+No figure changed.
+
 ## Tool 2.9.2 · Method M3 · 2026-12-31
 
 - **View-count progress on more pages:** the progress bar of the daily view-count job, until now only on Reach → File requests,
