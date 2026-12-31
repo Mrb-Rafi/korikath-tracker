@@ -6,12 +6,16 @@
     each followed by an on-wiki usage check
 
 To pin the shortcut to the taskbar, right-click it in the Start menu > Pin to taskbar.
+
+On Linux the same shortcuts go to the applications menu and the Desktop, and the same schedule is set up as systemd
+user timers (linux.py): python3 install.py
 """
 
 import struct
 import subprocess
 import sys
 import zlib
+from datetime import datetime
 from pathlib import Path
 
 from brand import MARK_BARS
@@ -114,5 +118,11 @@ Task 'Reoa (daily views)' '-u tracker.py --views --log logs\views.log' $every '{
 if __name__ == "__main__":
     write_icon()
     print(f"Icon: {ICON}")
-    make_shortcuts()
-    make_schedule()
+    if sys.platform == "linux":
+        import linux
+        linux.make_shortcuts(mark_png(256))
+        linux.make_schedule({at: datetime.strptime(t, "%I:%M%p").strftime("%H:%M")
+                             for at, t in (("crawl", SCHEDULE_TIME), ("views", VIEWS_TIME))})
+    else:
+        make_shortcuts()
+        make_schedule()

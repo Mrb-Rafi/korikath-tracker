@@ -3056,7 +3056,7 @@ async function loadSchedule() {
   try {
     const info = await (await fetch("/api/info")).json();
     const tasks = (info.schedule || []).sort((a, b) => (a.mode === "full" ? -1 : 1));
-    if (!tasks.length) { el.innerHTML = "No scheduled crawls are set up. Run <code>python install.py</code> to add them."; return; }
+    if (!tasks.length) { el.innerHTML = "No scheduled crawls are set up. Run <code>python install.py</code> (on Linux, <code>python3 install.py</code>) to add them."; return; }
     const days = {full: "Every Monday", quick: "Every day except Monday"};
     const result = (t) => !t.last ? "" : t.result === 0 ? " · last run OK" : t.result === 267009 ? " · running now"
       : ` · last run ended with code ${t.result}`;

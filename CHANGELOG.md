@@ -3,6 +3,14 @@
 Every version of Reoa's code (tool version) and of what it counts (method version). Each entry says which
 figures a change affects. Versions are recorded in every data file's metadata, every run record and every report.
 
+## Tool 2.9.1 · Method M3 · 2026-12-31
+
+- **Reoa runs on Linux too**, with the same features, times and data files. `python3 install.py` adds the **Reoa**
+  shortcut to the applications menu and the Desktop, and sets up the same three scheduled tasks as systemd user timers
+  (`linux.py`). `run.sh` does what `run.bat` does. Nothing changes on Windows.
+
+No figure changed.
+
 ## Tool 2.9.0 · Method M3 · 2026-12-09
 
 - **Image donations** (new **Donations** page, `#/donations`): organisations' image donations, each kept under one
